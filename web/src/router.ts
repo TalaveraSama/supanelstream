@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { createPinia } from 'pinia'
 import { useAuthStore } from './stores/auth'
+import { useModulesStore } from './stores/modules'
 import LoginView from './views/LoginView.vue'
 import DashboardView from './views/DashboardView.vue'
 import EngineView from './views/EngineView.vue'
@@ -30,6 +31,10 @@ import ProvidersView from './views/ProvidersView.vue'
 import CategoriesView from './views/CategoriesView.vue'
 import GroupsView from './views/GroupsView.vue'
 import PlayerView from './views/PlayerView.vue'
+import AstraView from './views/AstraView.vue'
+import FlussonicView from './views/FlussonicView.vue'
+import XuiMigrationView from './views/XuiMigrationView.vue'
+import DrmView from './views/DrmView.vue'
 
 export const pinia = createPinia()
 
@@ -64,6 +69,15 @@ export const router = createRouter({
     { path: '/settings', name: 'settings', component: SettingsView },
     { path: '/settings/ffmpeg', name: 'ffmpeg-settings', component: FfmpegSettingsView },
     { path: '/modules', name: 'modules', component: ModulesView },
+    { path: '/modules/astra', name: 'module-astra', component: AstraView, meta: { module: 'astra' } },
+    { path: '/modules/flussonic', name: 'module-flussonic', component: FlussonicView, meta: { module: 'flussonic' } },
+    {
+      path: '/modules/xui-migration',
+      name: 'module-xui',
+      component: XuiMigrationView,
+      meta: { module: 'xui-migration' },
+    },
+    { path: '/modules/drm', name: 'module-drm', component: DrmView, meta: { module: 'drm' } },
     { path: '/streams/:id/player', name: 'player', component: PlayerView, props: true },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
@@ -85,6 +99,16 @@ router.beforeEach(async (to) => {
       auth.logout()
       return { name: 'login' }
     }
+  }
+
+  const modules = useModulesStore(pinia)
+  if (!modules.loaded) {
+    await modules.load()
+  }
+
+  const moduleKey = to.meta.module
+  if (typeof moduleKey === 'string' && moduleKey !== '' && !modules.has(moduleKey)) {
+    return { name: 'modules' }
   }
 
   return true
