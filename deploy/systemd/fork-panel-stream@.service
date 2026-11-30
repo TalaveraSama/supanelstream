@@ -9,5 +9,12 @@ User=www-data
 Group=www-data
 WorkingDirectory=/opt/fork-panel-core/control-plane
 EnvironmentFile=/etc/fork-panel/streams/%i.env
-ExecStart=/usr/bin/php bin/console app:stream:tick %i "${STREAM_SOURCE}" --output "${STREAM_OUTPUT}" --mode "${STREAM_MODE}"
+# Opcionales del editor de streams (XUI): vacío = comportamiento por defecto.
+Environment=STREAM_USER_AGENT=
+Environment=STREAM_HEADERS=
+Environment=STREAM_HTTP_PROXY=
+Environment=STREAM_PROBESIZE=0
+Environment=STREAM_MAP=
+Environment=STREAM_RTMP=
+ExecStart=/usr/bin/php bin/console app:stream:tick %i "${STREAM_SOURCE}" --output "${STREAM_OUTPUT}" --mode "${STREAM_MODE}" --user-agent "${STREAM_USER_AGENT}" --headers "${STREAM_HEADERS}" --http-proxy "${STREAM_HTTP_PROXY}" --probesize "${STREAM_PROBESIZE}" --map "${STREAM_MAP}" --rtmp "${STREAM_RTMP}"
 Nice=5

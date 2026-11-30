@@ -49,6 +49,41 @@ final class FfmpegSegmentCommandTest extends TestCase
         self::assertContains('aac', $actual);
     }
 
+    public function testEditorOptionsExtendTheCommand(): void
+    {
+        $args = FfmpegSegmentCommand::build([
+            'binary' => 'ffmpeg',
+            'source' => 'https://origin.example.com/live.m3u8',
+            'streamId' => 7,
+            'outputDir' => '/tmp/streams',
+            'mode' => 'copy',
+            'userAgent' => 'VLC/3.0',
+            'headers' => "Referer: https://origin.example.com/",
+            'cookie' => 'session=abc',
+            'httpProxy' => 'http://proxy.example.com:3128',
+            'probesize' => 256000,
+            'customMap' => '-map 0:0 -map 0:1',
+            'rtmpPushUrl' => 'rtmp://live.example.com/app/key',
+        ]);
+
+        self::assertContains('VLC/3.0', $args);
+        self::assertContains('-headers', $args);
+        self::assertContains("Cookie: session=abc\r\nReferer: https://origin.example.com/", $args);
+        self::assertContains('-http_proxy', $args);
+        self::assertContains('http://proxy.example.com:3128', $args);
+        self::assertContains('256000', $args);
+        $mapPos = array_search('-map', $args, true);
+        self::assertIsInt($mapPos);
+        self::assertSame('0:0', $args[$mapPos + 1]);
+        self::assertContains('-f', $args);
+        self::assertContains('rtmp://live.example.com/app/key', $args);
+        // Segment output must stay before the RTMP push output.
+        self::assertLessThan(
+            array_search('rtmp://live.example.com/app/key', $args, true),
+            array_search('-segment_list', $args, true)
+        );
+    }
+
     /**
      * @return list<string>
      */
