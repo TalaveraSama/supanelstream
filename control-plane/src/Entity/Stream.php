@@ -17,6 +17,22 @@ class Stream
 {
     public const KINDS = ['live', 'movie', 'series'];
 
+    /** Whitelisted keys of the XUI "Advanced" options bag. */
+    public const OPTION_KEYS = [
+        'generate_pts',
+        'native_frames',
+        'stream_all_codecs',
+        'allow_recording',
+        'direct_source',
+        'direct_stream',
+        'restart_on_fps_drop',
+        'fps_threshold',
+        'custom_channel_sid',
+        'probesize',
+        'minute_delay',
+        'epg_language',
+    ];
+
     #[ORM\Id]
     #[ORM\Column(type: 'uuid', unique: true)]
     private Uuid $id;
@@ -82,6 +98,39 @@ class Stream
 
     #[ORM\Column(name: 'subtitle_language', type: 'string', length: 8, options: ['default' => 'es'])]
     private string $subtitleLanguage = 'es';
+
+    #[ORM\Column(type: 'text', nullable: true)]
+    private ?string $notes = null;
+
+    #[ORM\Column(name: 'user_agent', type: 'string', length: 255, nullable: true)]
+    private ?string $userAgent = null;
+
+    #[ORM\Column(name: 'http_proxy', type: 'text', nullable: true)]
+    private ?string $httpProxy = null;
+
+    #[ORM\Column(type: 'text', nullable: true)]
+    private ?string $cookie = null;
+
+    #[ORM\Column(type: 'text', nullable: true)]
+    private ?string $headers = null;
+
+    /** XUI "Custom map": only -map tokens, e.g. "-map 0:0 -map 0:1". */
+    #[ORM\Column(name: 'custom_map', type: 'text', nullable: true)]
+    private ?string $customMap = null;
+
+    /** XUI "Auto-Restart": local time HH:MM at which the stream restarts daily. */
+    #[ORM\Column(name: 'auto_restart_at', type: 'string', length: 5, nullable: true)]
+    private ?string $autoRestartAt = null;
+
+    #[ORM\Column(name: 'rtmp_push_url', type: 'text', nullable: true)]
+    private ?string $rtmpPushUrl = null;
+
+    #[ORM\Column(name: 'epg_offset_minutes', type: 'smallint', options: ['default' => 0])]
+    private int $epgOffsetMinutes = 0;
+
+    /** XUI "Advanced" tab flags (parity settings + numeric thresholds). */
+    #[ORM\Column(type: 'json', nullable: true)]
+    private ?array $options = null;
 
     /**
      * Streaming nodes this stream runs on (XUI One "Streaming servers").
@@ -324,6 +373,161 @@ class Stream
     {
         $this->enabled = true;
         $this->touch();
+    }
+
+    public function notes(): ?string
+    {
+        return $this->notes;
+    }
+
+    public function setNotes(?string $notes): void
+    {
+        $this->notes = $notes !== null && $notes !== '' ? mb_substr($notes, 0, 4000) : null;
+        $this->touch();
+    }
+
+    public function userAgent(): ?string
+    {
+        return $this->userAgent;
+    }
+
+    public function setUserAgent(?string $userAgent): void
+    {
+        if ($userAgent !== null && mb_strlen($userAgent) > 255) {
+            throw new \InvalidArgumentException('User agent must be at most 255 characters.');
+        }
+        $this->userAgent = $userAgent !== '' ? $userAgent : null;
+        $this->touch();
+    }
+
+    public function httpProxy(): ?string
+    {
+        return $this->httpProxy;
+    }
+
+    public function setHttpProxy(?string $proxy): void
+    {
+        if ($proxy !== null && $proxy !== '' && !in_array(strtolower((string) parse_url($proxy, PHP_URL_SCHEME)), ['http', 'https'], true)) {
+            throw new \InvalidArgumentException('HTTP proxy must be an http(s) URL.');
+        }
+        $this->httpProxy = $proxy !== '' ? $proxy : null;
+        $this->touch();
+    }
+
+    public function cookie(): ?string
+    {
+        return $this->cookie;
+    }
+
+    public function setCookie(?string $cookie): void
+    {
+        if ($cookie !== null && mb_strlen($cookie) > 2000) {
+            throw new \InvalidArgumentException('Cookie must be at most 2000 characters.');
+        }
+        $this->cookie = $cookie !== '' ? $cookie : null;
+        $this->touch();
+    }
+
+    public function headers(): ?string
+    {
+        return $this->headers;
+    }
+
+    public function setHeaders(?string $headers): void
+    {
+        if ($headers !== null && mb_strlen($headers) > 4000) {
+            throw new \InvalidArgumentException('Headers must be at most 4000 characters.');
+        }
+        $this->headers = $headers !== '' ? $headers : null;
+        $this->touch();
+    }
+
+    public function customMap(): ?string
+    {
+        return $this->customMap;
+    }
+
+    public function setCustomMap(?string $map): void
+    {
+        if ($map !== null && $map !== '' && preg_match('/^\s*(-map\s+\S+\s*)+$/', $map) !== 1) {
+            throw new \InvalidArgumentException('Custom map may only contain -map tokens (e.g. "-map 0:0 -map 0:1").');
+        }
+        $normalized = $map !== null ? preg_replace('/\s+/', ' ', $map) : null;
+        $this->customMap = $normalized !== null && trim($normalized) !== '' ? trim($normalized) : null;
+        $this->touch();
+    }
+
+    public function autoRestartAt(): ?string
+    {
+        return $this->autoRestartAt;
+    }
+
+    public function setAutoRestartAt(?string $time): void
+    {
+        if ($time !== null && $time !== '' && preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $time) !== 1) {
+            throw new \InvalidArgumentException('Auto-restart must be a HH:MM time.');
+        }
+        $this->autoRestartAt = $time !== '' ? $time : null;
+        $this->touch();
+    }
+
+    public function rtmpPushUrl(): ?string
+    {
+        return $this->rtmpPushUrl;
+    }
+
+    public function setRtmpPushUrl(?string $url): void
+    {
+        if ($url !== null && $url !== '' && !in_array(strtolower((string) parse_url($url, PHP_URL_SCHEME)), ['rtmp', 'rtmps'], true)) {
+            throw new \InvalidArgumentException('RTMP push URL must use rtmp:// or rtmps://.');
+        }
+        $this->rtmpPushUrl = $url !== '' ? $url : null;
+        $this->touch();
+    }
+
+    public function epgOffsetMinutes(): int
+    {
+        return $this->epgOffsetMinutes;
+    }
+
+    public function setEpgOffsetMinutes(int $offset): void
+    {
+        if ($offset < -1440 || $offset > 1440) {
+            throw new \InvalidArgumentException('EPG offset must be between -1440 and 1440 minutes.');
+        }
+        $this->epgOffsetMinutes = $offset;
+        $this->touch();
+    }
+
+    /** @return array<string, mixed> */
+    public function options(): array
+    {
+        return $this->options ?? [];
+    }
+
+    /**
+     * Replace the Advanced options bag (unknown keys are dropped).
+     *
+     * @param array<string, mixed> $options
+     */
+    public function setOptions(array $options): void
+    {
+        $clean = [];
+        foreach ($options as $key => $value) {
+            if (!is_string($key) || !in_array($key, self::OPTION_KEYS, true)) {
+                continue;
+            }
+            if (is_bool($value) || is_string($value) || is_int($value) || is_float($value) || $value === null) {
+                $clean[$key] = $value;
+            }
+        }
+        $this->options = $clean === [] ? null : $clean;
+        $this->touch();
+    }
+
+    public function option(string $key, mixed $default = null): mixed
+    {
+        return $this->options[$key] ?? $default;
     }
 
     /** @return Collection<int, Server> */

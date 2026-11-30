@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Controller\Api;
 
 use App\Entity\Category;
+use App\Entity\EpgChannel;
 use App\Entity\Server;
 use App\Entity\Stream;
 use App\Entity\Tenant;
 use App\Entity\User;
+use App\Service\MapProbeService;
 use App\Service\SourceUrlPolicy;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
@@ -23,6 +25,7 @@ final class StreamController
         private readonly EntityManagerInterface $em,
         private readonly Security $security,
         private readonly SourceUrlPolicy $sources,
+        private readonly MapProbeService $mapProbe,
     ) {
     }
 
@@ -101,6 +104,7 @@ final class StreamController
                 $ids = is_array($data['server_ids']) ? $data['server_ids'] : [];
                 $stream->assignServers($this->resolveServers($ids, $tenant));
             }
+            $this->applyEditor($stream, $data, $tenant);
         } catch (\InvalidArgumentException $exception) {
             return $this->problem(Response::HTTP_UNPROCESSABLE_ENTITY, $exception->getMessage());
         }
@@ -208,6 +212,7 @@ final class StreamController
                 $ids = is_array($data['server_ids']) ? $data['server_ids'] : [];
                 $stream->assignServers($this->resolveServers($ids, $stream->tenant()));
             }
+            $this->applyEditor($stream, $data, $stream->tenant());
         } catch (\InvalidArgumentException $exception) {
             return $this->problem(Response::HTTP_UNPROCESSABLE_ENTITY, $exception->getMessage());
         }
@@ -215,6 +220,29 @@ final class StreamController
         $this->em->flush();
 
         return new JsonResponse($this->present($stream));
+    }
+
+    /**
+     * Map probe for the XUI "Map" tab: lists the source's codecs and proposes
+     * the default "-map 0:N -map 0:M" selection.
+     */
+    #[Route('/api/v1/streams/{id}/map/probe', name: 'api_streams_map_probe', methods: ['POST'])]
+    public function probeMap(string $id): JsonResponse
+    {
+        $stream = $this->find($id);
+        if ($stream === null) {
+            return $this->problem(Response::HTTP_NOT_FOUND, 'Stream not found.');
+        }
+
+        try {
+            $result = $this->mapProbe->probe($stream->sourceUrl());
+        } catch (\RuntimeException $exception) {
+            $status = $exception->getCode() === 1 ? Response::HTTP_SERVICE_UNAVAILABLE : Response::HTTP_UNPROCESSABLE_ENTITY;
+
+            return $this->problem($status, $exception->getMessage());
+        }
+
+        return new JsonResponse($result);
     }
 
     #[Route('/api/v1/streams/{id}', name: 'api_streams_delete', methods: ['DELETE'])]
@@ -278,9 +306,88 @@ final class StreamController
             'subtitle_url' => $stream->subtitleUrl(),
             'subtitle_language' => $stream->subtitleLanguage(),
             'server_ids' => $stream->serverIds(),
+            'servers' => array_map(static fn (Server $node): array => [
+                'id' => $node->id()->toRfc4122(),
+                'name' => $node->name(),
+                'role' => $node->role(),
+                'healthy' => $node->healthy(),
+            ], $stream->servers()->toArray()),
+            'notes' => $stream->notes(),
+            'user_agent' => $stream->userAgent(),
+            'http_proxy' => $stream->httpProxy(),
+            'cookie' => $stream->cookie(),
+            'headers' => $stream->headers(),
+            'custom_map' => $stream->customMap(),
+            'auto_restart_at' => $stream->autoRestartAt(),
+            'rtmp_push_url' => $stream->rtmpPushUrl(),
+            'epg_offset_minutes' => $stream->epgOffsetMinutes(),
+            'epg_channel_id' => $this->linkedEpgChannelId($stream),
+            'options' => $stream->options(),
             'enabled' => $stream->enabled(),
             'created_at' => $stream->createdAt()->format(\DATE_ATOM),
         ];
+    }
+
+    /**
+     * XUI stream editor fields shared by create and update.
+     *
+     * @param array<string, mixed> $data
+     */
+    private function applyEditor(Stream $stream, array $data, Tenant $tenant): void
+    {
+        $nullable = [
+            'notes' => 'setNotes',
+            'user_agent' => 'setUserAgent',
+            'http_proxy' => 'setHttpProxy',
+            'cookie' => 'setCookie',
+            'headers' => 'setHeaders',
+            'custom_map' => 'setCustomMap',
+            'auto_restart_at' => 'setAutoRestartAt',
+            'rtmp_push_url' => 'setRtmpPushUrl',
+        ];
+        foreach ($nullable as $key => $setter) {
+            if (array_key_exists($key, $data)) {
+                $stream->{$setter}($data[$key] !== null && $data[$key] !== '' ? (string) $data[$key] : null);
+            }
+        }
+        if (array_key_exists('epg_offset_minutes', $data)) {
+            $stream->setEpgOffsetMinutes((int) $data['epg_offset_minutes']);
+        }
+        if (array_key_exists('options', $data) && is_array($data['options'])) {
+            $stream->setOptions($data['options']);
+        }
+        if (array_key_exists('epg_channel_id', $data)) {
+            $this->linkEpgChannel($stream, $data['epg_channel_id'], $tenant);
+        }
+    }
+
+    private function linkEpgChannel(Stream $stream, mixed $channelId, Tenant $tenant): void
+    {
+        // Detach any channel currently pointing at this stream.
+        $current = $this->em->getRepository(EpgChannel::class)->findOneBy(['stream' => $stream]);
+        if ($current instanceof EpgChannel) {
+            $current->setStream(null);
+        }
+        if ($channelId === null || $channelId === '') {
+            return;
+        }
+        try {
+            $uuid = \Symfony\Component\Uid\Uuid::fromString((string) $channelId);
+        } catch (\InvalidArgumentException) {
+            throw new \InvalidArgumentException('Unknown EPG channel id.');
+        }
+        $channel = $this->em->find(EpgChannel::class, $uuid);
+        if (!$channel instanceof EpgChannel || !$channel->tenant()->id()->equals($tenant->id())) {
+            throw new \InvalidArgumentException('Unknown EPG channel id.');
+        }
+        $channel->setStream($stream);
+    }
+
+    private function linkedEpgChannelId(Stream $stream): ?string
+    {
+        $channel = $this->em->getRepository(EpgChannel::class)->findOneBy(['stream' => $stream]);
+
+        return $channel instanceof EpgChannel ? $channel->id()->toRfc4122() : null;
     }
 
     private function json(Request $request): mixed

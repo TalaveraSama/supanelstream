@@ -39,8 +39,35 @@ export interface Stream {
   subtitle_url?: string | null
   subtitle_language?: string
   server_ids?: string[]
+  servers?: Array<{ id: string; name: string; role: 'main' | 'lb'; healthy: boolean }>
+  notes?: string | null
+  user_agent?: string | null
+  http_proxy?: string | null
+  cookie?: string | null
+  headers?: string | null
+  custom_map?: string | null
+  auto_restart_at?: string | null
+  rtmp_push_url?: string | null
+  epg_offset_minutes?: number
+  epg_channel_id?: string | null
+  options?: Record<string, unknown>
   enabled: boolean
   created_at: string
+}
+
+export interface StreamMapRow {
+  index: number
+  type: string
+  codec_name: string
+  profile: string | null
+  width: number | null
+  height: number | null
+  pix_fmt: string | null
+  r_frame_rate: string | null
+  channels: number | null
+  sample_rate: string | null
+  sample_fmt: string | null
+  bit_rate: number | null
 }
 
 export interface SearchResult {
@@ -466,6 +493,10 @@ export const api = {
   updateStream: (id: string, body: Record<string, unknown>) =>
     request<Stream>(`/api/v1/streams/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
   deleteStream: (id: string) => request<void>(`/api/v1/streams/${id}`, { method: 'DELETE' }),
+  probeStreamMap: (id: string) =>
+    request<{ streams: StreamMapRow[]; default_map: string }>(`/api/v1/streams/${id}/map/probe`, {
+      method: 'POST',
+    }),
   bulkStreams: (ids: string[], action: 'enable' | 'disable') =>
     request<{ updated: number; action: string }>('/api/v1/streams/bulk', {
       method: 'POST',

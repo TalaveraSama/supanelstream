@@ -21,12 +21,18 @@ final class FfmpegSegmentCommand
      *     outputDir: string,
      *     mode?: 'copy'|'transcode',
      *     progressBase?: string,
-     *     userAgent?: string,
+     *     userAgent?: string|null,
      *     videoCodec?: string,
      *     audioCodec?: string,
      *     videoBitrate?: string,
      *     audioBitrate?: string,
-     *     preset?: string
+     *     preset?: string,
+     *     headers?: string|null,
+     *     cookie?: string|null,
+     *     httpProxy?: string|null,
+     *     probesize?: int|string|null,
+     *     customMap?: string|null,
+     *     rtmpPushUrl?: string|null
      * } $options
      *
      * @return list<string>
@@ -52,6 +58,31 @@ final class FfmpegSegmentCommand
         if ($mode === 'copy') {
             $args[] = '-user_agent';
             $args[] = $options['userAgent'] ?? 'Mozilla/5.0';
+        } elseif (!empty($options['userAgent'])) {
+            // Per-stream User Agent (XUI Advanced/Sources) also applies to transcodes.
+            $args[] = '-user_agent';
+            $args[] = (string) $options['userAgent'];
+        }
+
+        $headerLines = [];
+        if (!empty($options['cookie'])) {
+            $headerLines[] = 'Cookie: ' . $options['cookie'];
+        }
+        if (!empty($options['headers'])) {
+            $headerLines[] = trim((string) $options['headers']);
+        }
+        if ($headerLines !== []) {
+            $args[] = '-headers';
+            $args[] = str_replace(["\r\n", "\n"], "\r\n", implode("\r\n", $headerLines));
+        }
+        if (!empty($options['httpProxy'])) {
+            $args[] = '-http_proxy';
+            $args[] = (string) $options['httpProxy'];
+        }
+
+        $probesize = '5000000';
+        if (isset($options['probesize']) && (int) $options['probesize'] > 0) {
+            $probesize = (string) (int) $options['probesize'];
         }
 
         array_push(
@@ -59,11 +90,18 @@ final class FfmpegSegmentCommand
             '-fflags', '+genpts',
             '-async', '1',
             '-re',
-            '-probesize', '5000000',
+            '-probesize', $probesize,
             '-analyzeduration', '5000000',
             '-progress', $progressBase . '/progress?stream_id=' . $streamId,
             '-i', $options['source'],
         );
+
+        // XUI "Custom map": explicit input selection, e.g. "-map 0:0 -map 0:1".
+        if (!empty($options['customMap']) && preg_match_all('/-map\s+\S+/', (string) $options['customMap'], $matches) > 0) {
+            foreach ($matches[0] as $mapArg) {
+                array_push($args, ...preg_split('/\s+/', trim($mapArg)));
+            }
+        }
 
         if ($mode === 'copy') {
             array_push($args, '-acodec', 'copy', '-vcodec', 'copy', '-scodec', 'copy');
@@ -92,6 +130,11 @@ final class FfmpegSegmentCommand
             '-segment_list', $outputDir . '/' . $streamId . '_.m3u8',
             $outputDir . '/' . $streamId . '_%d.ts',
         );
+
+        // XUI "RTMP Push": second output pushing the (copied) rendition.
+        if (!empty($options['rtmpPushUrl'])) {
+            array_push($args, '-c', 'copy', '-f', 'flv', (string) $options['rtmpPushUrl']);
+        }
 
         return $args;
     }

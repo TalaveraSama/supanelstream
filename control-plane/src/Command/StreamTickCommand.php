@@ -32,7 +32,13 @@ final class StreamTickCommand extends Command
             ->addArgument('source', InputArgument::REQUIRED, 'Origin URL')
             ->addOption('output', null, InputOption::VALUE_REQUIRED, 'Segment output directory', '/tmp/fork-panel-streams')
             ->addOption('mode', null, InputOption::VALUE_REQUIRED, 'copy or transcode', 'copy')
-            ->addOption('binary', null, InputOption::VALUE_REQUIRED, 'ffmpeg binary', 'ffmpeg');
+            ->addOption('binary', null, InputOption::VALUE_REQUIRED, 'ffmpeg binary', 'ffmpeg')
+            ->addOption('user-agent', null, InputOption::VALUE_REQUIRED, 'Fetch user agent (empty = default)', '')
+            ->addOption('headers', null, InputOption::VALUE_REQUIRED, 'Extra request headers (CRLF-separated)', '')
+            ->addOption('http-proxy', null, InputOption::VALUE_REQUIRED, 'HTTP proxy URL for the fetch', '')
+            ->addOption('probesize', null, InputOption::VALUE_REQUIRED, 'ffmpeg probesize (0 = default)', '0')
+            ->addOption('map', null, InputOption::VALUE_REQUIRED, 'Custom -map selection', '')
+            ->addOption('rtmp', null, InputOption::VALUE_REQUIRED, 'RTMP push URL (empty = none)', '');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -41,12 +47,20 @@ final class StreamTickCommand extends Command
         $state = $this->state->load($streamId);
         $this->worker->restore($state['pid'], $state['recoveredAt']);
 
+        $nullable = static fn (string $option): ?string => trim((string) $option) !== '' ? trim((string) $option) : null;
+
         $decision = $this->reconciler->tick([
             'binary' => (string) $input->getOption('binary'),
             'source' => (string) $input->getArgument('source'),
             'streamId' => $streamId,
             'outputDir' => (string) $input->getOption('output'),
             'mode' => (string) $input->getOption('mode'),
+            'userAgent' => $nullable((string) $input->getOption('user-agent')),
+            'headers' => $nullable((string) $input->getOption('headers')),
+            'httpProxy' => $nullable((string) $input->getOption('http-proxy')),
+            'probesize' => (int) $input->getOption('probesize') > 0 ? (int) $input->getOption('probesize') : null,
+            'customMap' => $nullable((string) $input->getOption('map')),
+            'rtmpPushUrl' => $nullable((string) $input->getOption('rtmp')),
         ]);
 
         $this->state->save($streamId, $this->worker->state());

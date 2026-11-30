@@ -188,6 +188,14 @@ final class EngineController
             'outputDir' => $this->streamsDir,
             'mode' => $stream->transcodeProfile() !== null ? 'transcode' : 'copy',
             'progressBase' => $this->progressUrl !== '' ? $this->progressUrl : 'http://127.0.0.1',
+            // XUI editor fields that shape the fetch/outputs.
+            'userAgent' => $stream->userAgent(),
+            'headers' => $stream->headers(),
+            'cookie' => $stream->cookie(),
+            'httpProxy' => $stream->httpProxy(),
+            'probesize' => $stream->option('probesize'),
+            'customMap' => $stream->customMap(),
+            'rtmpPushUrl' => $stream->rtmpPushUrl(),
         ]);
 
         $this->persistWorkerState($this->numericId($stream));
