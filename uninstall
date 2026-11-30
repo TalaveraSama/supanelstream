@@ -33,8 +33,9 @@ NGINX_FILES = [
     "/etc/nginx/sites-enabled/fork-panel-core",
     "/etc/nginx/sites-available/fork-panel-core",
     "/etc/nginx/conf.d/fork-panel-core-limits.conf",
-    "/etc/nginx/conf.d/fork-panel-core-media.conf",
+    "/etc/nginx/conf.d/fork-panel-core-media.conf",  # v0.3.2 put the media fragment here (invalid)
     "/etc/nginx/snippets/fork-panel-core-locations.conf",
+    "/etc/nginx/snippets/fork-panel-core-media.conf",
 ]
 KEEP_DIRS = ["/etc/fork-panel-core", "/var/cache/fork-panel-core"]
 

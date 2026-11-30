@@ -61,7 +61,41 @@ jobs:
           coverage: none
       - name: lint:installers
         working-directory: ${{ github.workspace }}
-        run: python3 -m py_compile install uninstall
+        run: python3 -m py_compile install uninstall && bash -n deploy/install.sh deploy/upgrade.sh
+      - name: lint:nginx configs
+        working-directory: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq nginx
+          # Assemble the tree exactly as deploy/install.sh does on a host.
+          sudo rm -f /etc/nginx/sites-enabled/default
+          sudo install -d -m 755 /etc/nginx/snippets
+          sudo cp deploy/vps/nginx-rate-limits.conf /etc/nginx/conf.d/fork-panel-core-limits.conf
+          sudo cp deploy/vps/nginx-locations.conf /etc/nginx/snippets/fork-panel-core-locations.conf
+          sudo cp deploy/vps/nginx-media.conf /etc/nginx/snippets/fork-panel-core-media.conf
+          # Plain HTTP variant (PANEL_HTTPS=off)
+          sudo cp deploy/vps/nginx.conf /etc/nginx/sites-available/fork-panel-core
+          sudo ln -sfn /etc/nginx/sites-available/fork-panel-core /etc/nginx/sites-enabled/fork-panel-core
+          sudo nginx -t
+          # TLS variant (PANEL_HTTPS=auto) with a throwaway certificate
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=localhost" \
+            -keyout /tmp/fpc-panel.key -out /tmp/fpc-panel.crt
+          sudo install -d -m 755 /etc/ssl/fork-panel-core
+          sudo install -m 600 /tmp/fpc-panel.key /etc/ssl/fork-panel-core/panel.key
+          sudo install -m 644 /tmp/fpc-panel.crt /etc/ssl/fork-panel-core/panel.crt
+          sudo cp deploy/vps/nginx-http-tls.conf /etc/nginx/sites-available/fork-panel-core
+          sudo nginx -t
+          # Negative control: a bare location fragment in conf.d (http context)
+          # must fail nginx -t — this is the regression the media snippet had.
+          sudo cp deploy/vps/nginx-media.conf /etc/nginx/conf.d/fork-panel-core-media.conf
+          if sudo nginx -t 2>/dev/null; then
+            echo "::error::media fragment in /etc/nginx/conf.d unexpectedly passed nginx -t"
+            exit 1
+          fi
+          sudo rm -f /etc/nginx/conf.d/fork-panel-core-media.conf
+          sudo nginx -t
+          echo "nginx configs OK (plain + TLS + negative control)"
       - run: composer validate --strict
       - run: composer install --no-interaction --prefer-dist
       - run: php bin/console lint:yaml config
