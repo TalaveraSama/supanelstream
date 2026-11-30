@@ -109,6 +109,9 @@ class Server
             $this->installStatus = 'installed';
             $this->installDetail = 'Local panel server (main).';
             $this->installedAt = $this->createdAt;
+        } else {
+            // Load balancers must pass the install check before receiving traffic.
+            $this->installStatus = 'pending';
         }
     }
 

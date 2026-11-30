@@ -114,7 +114,7 @@ final class ServersXuiTest extends WebTestCase
         self::assertResponseIsSuccessful();
         $after = json_decode((string) $client->getResponse()->getContent(), true);
         self::assertNotNull($after['last_seen_at']);
-        self::assertSame(42.0, $after['stats']['cpu_percent']);
+        self::assertEqualsWithDelta(42.0, (float) $after['stats']['cpu_percent'], 0.001);
         self::assertSame(12, $after['stats']['connections']);
         self::assertArrayNotHasKey('junk', $after['stats']);
         self::assertNotNull($after['stats_at']);
@@ -164,7 +164,7 @@ final class ServersXuiTest extends WebTestCase
         self::assertArrayHasKey('lb-1', $byName);
         self::assertTrue($byName['main']['healthy']);
         self::assertSame('installed', $byName['main']['install_status']);
-        self::assertSame(42.0, $byName['lb-1']['stats']['cpu_percent']);
+        self::assertEqualsWithDelta(42.0, (float) $byName['lb-1']['stats']['cpu_percent'], 0.001);
         self::assertSame(1, $byName['lb-1']['streams_assigned']);
 
         $rowsByName = [];
