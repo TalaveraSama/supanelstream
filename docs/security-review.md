@@ -174,6 +174,28 @@ Cuando el email no existe se salta la comparación de hash (`AuthController:51`)
 | 9 | Hash ficticio anti-enumeración en login | F-11 | Bajo |
 | 10 | Rebrand del User-Agent del data plane | F-13 | Trivial |
 
+## Estado de remediación (2026-11-30)
+
+Correcciones aplicadas en la rama `arena/fde8e3df-supanelstream`:
+
+| Hallazgo | Estado | Cambio aplicado |
+|---|---|---|
+| **F-01** Alto — SSRF vía `sourceUrl` en ffmpeg | ✅ Corregido | Nuevo `App\Service\SourceUrlPolicy`: para `http(s)` deniega IPs literales y resueltas privadas/loopback/link-local/reservadas; `STREAM_SOURCE_ALLOW_PRIVATE=1` lo habilita en instalaciones single-operator con orígenes en LAN. Aplicado en `StreamController` (alta y edición) y `EpisodeController` (alta y edición). (`file://` ya lo bloqueaba `Stream::isSupportedSource`.) |
+| **F-02** Medio — IP inexistente detrás del proxy | ✅ Corregido | nginx envía `X-Forwarded-For` en los 5 `location` del vhost y Symfony confía en el proxy (`trusted_proxies: 'REMOTE_ADDR'`). Lockout por IP y auditoría registran la IP real. |
+| **F-03** Medio — SSRF ciego en `HttpSourceProbe` | ✅ Corregido | Valida con `SourceUrlPolicy` antes de conectar y `CURLOPT_FOLLOWLOCATION=false` (un 3xx ya cuenta como disponible). |
+| **F-04** Medio — DNS rebinding en el data plane | ✅ Corregido | `dialValidated` en `cache.go`: resuelve el host **una sola vez** y deniega privados/loopback/link-local/multicast/unspecified en tiempo de conexión (respeta `AllowPrivate`); los fetches de medios ya no pasan por proxy hacia adelante. |
+| **F-05** Medio — 2FA sin reautenticación | ✅ Corregido | `2fa/setup`, `2fa/confirm` y `2fa/disable` exigen la contraseña actual (403 si falta o falla). La UI añade el campo «Current password». |
+| **F-06** Medio — lockout de cuenta por email | ⚠️ Parcial | Se añadió `Retry-After` en la429 y, con F-02, el bloqueo por IP ahora frena al atacante desde su propia IP. El tradeoff clásico (cuentas bloqueables con 5 fallos) se mantiene por diseño anti-spray; un CAPTCHA/challenge queda como mejora futura. |
+| **F-07** Medio — token en `localStorage` | ⏸ Pendiente (decisión de diseño) | Requiere elegir cookie `HttpOnly` + refresh o Bearer en memoria. Mitigación vigente: CSP estricta + TTL 900 s. |
+| **F-08** Bajo — sin revocación de JWT | ✅ Corregido | Cada token lleva `jti`; `POST /api/v1/auth/logout` lo revoca en `cache.app` (Redis) hasta `exp` y el authenticator rechaza tokens revocados. El frontend lo invoca al cerrar sesión. |
+| **F-09** Bajo — `/api/v1/metrics` abierta | ✅ Corregido | Sin `METRICS_TOKEN` la ruta devuelve 403 (`metrics disabled`); con él se exige el header `X-Metrics-Token`. Añadido a `.env.example`. **Nota:** hay que definirlo en despliegues existentes que scrapeen métricas. |
+| **F-10** Bajo — sesiones de línea manipulables | ✅ Corregido | `sessionId` pasa de UUIDv7 (~62 bits) a `bin2hex(random_bytes(16))` (128 bits) en `LineSessionService` y `StreamGrantService`. |
+| **F-11** Bajo — enumeración por timing | ⏸ Pendiente | Generar un hash Argon2id ficticio requiere PHP (no disponible en el entorno de la sesión). |
+| **F-12** Info — CORS `*` en el data plane | 📝 Aceptado | La autorización va en el grant firmado (sin cookies); se mantiene y queda documentado. |
+| **F-13** Info — User-Agent del data plane | ✅ Corregido | `SuStreamPanel-DataPlane/0.1`. |
+
+**Verificación:** `vite build` ✓ en local; backend validado por CI (phpunit + `go test`) en el push de esta rama.
+
 ## Limitaciones de esta revisión
 
 - Revisión **estática**: no se ejecutaron exploits ni pruebas de penetración; el threat model ya lista "penetration test before public launch" como pendiente.

@@ -8,6 +8,7 @@ use App\Entity\Episode;
 use App\Entity\Line;
 use App\Entity\Stream;
 use App\Entity\User;
+use App\Service\SourceUrlPolicy;
 use App\Streaming\StreamGrantService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
@@ -22,6 +23,7 @@ final class EpisodeController
         private readonly EntityManagerInterface $em,
         private readonly Security $security,
         private readonly StreamGrantService $grants,
+        private readonly SourceUrlPolicy $sources,
     ) {
     }
 
@@ -55,6 +57,7 @@ final class EpisodeController
         }
 
         try {
+            $this->sources->assertAllowed((string) $data['source_url']);
             $episode = new Episode(
                 $stream->tenant(),
                 $stream,
@@ -145,6 +148,7 @@ final class EpisodeController
                 $episode->setTitle((string) $data['title']);
             }
             if (isset($data['source_url'])) {
+                $this->sources->assertAllowed((string) $data['source_url']);
                 $episode->setSourceUrl((string) $data['source_url']);
             }
             if (isset($data['duration'])) {

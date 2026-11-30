@@ -87,8 +87,14 @@ func New(opts Options) (*Cache, error) {
 	}
 
 	if c.client == nil {
+		transport := http.DefaultTransport.(*http.Transport).Clone()
+		// Media fetches must not go through a forward proxy: dial-time IP
+		// validation below has to see the real target address.
+		transport.Proxy = nil
+		transport.DialContext = c.dialValidated
 		c.client = &http.Client{
-			Timeout: 30 * time.Second,
+			Timeout:   30 * time.Second,
+			Transport: transport,
 			CheckRedirect: func(req *http.Request, via []*http.Request) error {
 				if len(via) >= 5 {
 					return errors.New("too many redirects")
@@ -149,6 +155,43 @@ func (c *Cache) Get(ctx context.Context, rawURL string) (path string, size int64
 	return path, size, false, err
 }
 
+// dialValidated resolves the target host once and refuses private,
+// loopback, link-local, multicast and unspecified addresses (unless
+// AllowPrivate). It closes the DNS-rebinding gap left by hostname
+// allow-listing in validate().
+func (c *Cache) dialValidated(ctx context.Context, network, addr string) (net.Conn, error) {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, err
+	}
+	resolved, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+	if err != nil {
+		return nil, err
+	}
+	dialer := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
+	var firstErr error
+	for _, candidate := range resolved {
+		ip := candidate.IP
+		if !c.private && (ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsUnspecified() || ip.IsMulticast()) {
+			if firstErr == nil {
+				firstErr = ErrHostNotAllowed
+			}
+			continue
+		}
+		conn, dialErr := dialer.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
+		if dialErr == nil {
+			return conn, nil
+		}
+		if firstErr == nil {
+			firstErr = dialErr
+		}
+	}
+	if firstErr == nil {
+		firstErr = ErrHostNotAllowed
+	}
+	return nil, firstErr
+}
+
 func (c *Cache) validate(u *url.URL) error {
 	if u.Scheme != "http" && u.Scheme != "https" {
 		return fmt.Errorf("unsupported scheme %q", u.Scheme)
@@ -177,7 +220,7 @@ func (c *Cache) fetch(ctx context.Context, u *url.URL, destination string) (stri
 		return "", 0, err
 	}
 	req.Header.Set("Accept", "*/*")
-	req.Header.Set("User-Agent", "ForkPanelCore-DataPlane/0.1")
+	req.Header.Set("User-Agent", "SuStreamPanel-DataPlane/0.1")
 
 	resp, err := c.client.Do(req)
 	if err != nil {

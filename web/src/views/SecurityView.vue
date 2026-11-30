@@ -7,6 +7,7 @@ const secret = ref('')
 const uri = ref('')
 const code = ref('')
 const recoveryCodes = ref<string[]>([])
+const password = ref('')
 const error = ref('')
 const notice = ref('')
 const loading = ref(true)
@@ -27,7 +28,7 @@ async function setup(): Promise<void> {
   error.value = ''
   notice.value = ''
   try {
-    const response = await api.twoFactorSetup()
+    const response = await api.twoFactorSetup(password.value)
     secret.value = response.secret
     uri.value = response.otpauth_uri
   } catch (exception) {
@@ -37,12 +38,13 @@ async function setup(): Promise<void> {
 
 async function confirm(): Promise<void> {
   try {
-    const response = await api.twoFactorConfirm(code.value)
+    const response = await api.twoFactorConfirm(code.value, password.value)
     enabled.value = response.enabled
     recoveryCodes.value = response.recovery_codes
     secret.value = ''
     uri.value = ''
     code.value = ''
+    password.value = ''
     notice.value = 'Two-factor authentication enabled. Save the recovery codes now.'
   } catch (exception) {
     error.value = exception instanceof Error ? exception.message : 'Invalid code'
@@ -52,8 +54,9 @@ async function confirm(): Promise<void> {
 async function disable(): Promise<void> {
   if (!window.confirm('Disable two-factor authentication?')) return
   try {
-    enabled.value = (await api.twoFactorDisable(code.value)).enabled
+    enabled.value = (await api.twoFactorDisable(code.value, password.value)).enabled
     code.value = ''
+    password.value = ''
     notice.value = 'Two-factor authentication disabled.'
   } catch (exception) {
     error.value = exception instanceof Error ? exception.message : 'Invalid code'
@@ -90,6 +93,10 @@ onMounted(load)
       </template>
 
       <template v-else-if="!enabled">
+        <label>
+          Current password
+          <input v-model="password" type="password" autocomplete="current-password" placeholder="Your account password" />
+        </label>
         <button v-if="!secret" class="primary" @click="setup">Start setup</button>
         <template v-else>
           <p>Add this secret to your authenticator, then confirm with a generated code.</p>
@@ -104,7 +111,11 @@ onMounted(load)
       </template>
 
       <template v-else>
-        <p>Enter a current code to disable 2FA.</p>
+        <p>Enter your password and a current code to disable 2FA.</p>
+        <label>
+          Current password
+          <input v-model="password" type="password" autocomplete="current-password" />
+        </label>
         <label>
           Code
           <input v-model="code" inputmode="numeric" placeholder="123456" />

@@ -409,11 +409,12 @@ export const api = {
     }),
   me: () => request<User>('/api/v1/auth/me'),
   twoFactorStatus: () => request<{ enabled: boolean }>('/api/v1/auth/2fa'),
-  twoFactorSetup: () => request<{ secret: string; otpauth_uri: string }>('/api/v1/auth/2fa/setup', { method: 'POST' }),
-  twoFactorConfirm: (code: string) =>
-    request<{ enabled: boolean; recovery_codes: string[] }>('/api/v1/auth/2fa/confirm', { method: 'POST', body: JSON.stringify({ code }) }),
-  twoFactorDisable: (code: string) =>
-    request<{ enabled: boolean }>('/api/v1/auth/2fa/disable', { method: 'POST', body: JSON.stringify({ code }) }),
+  twoFactorSetup: (password: string) =>
+    request<{ secret: string; otpauth_uri: string }>('/api/v1/auth/2fa/setup', { method: 'POST', body: JSON.stringify({ password }) }),
+  twoFactorConfirm: (code: string, password: string) =>
+    request<{ enabled: boolean; recovery_codes: string[] }>('/api/v1/auth/2fa/confirm', { method: 'POST', body: JSON.stringify({ code, password }) }),
+  twoFactorDisable: (code: string, password: string) =>
+    request<{ enabled: boolean }>('/api/v1/auth/2fa/disable', { method: 'POST', body: JSON.stringify({ code, password }) }),
   lines: (page = 1, perPage = 100) =>
     request<{ data: Line[]; meta: { page: number; per_page: number; total: number } }>(
       `/api/v1/lines?page=${page}&per_page=${perPage}`,

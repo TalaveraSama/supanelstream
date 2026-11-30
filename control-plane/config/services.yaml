@@ -63,6 +63,10 @@ services:
         arguments:
             $metricsToken: '%env(default::METRICS_TOKEN)%'
 
+    App\Service\SourceUrlPolicy:
+        arguments:
+            $allowPrivate: '%env(default::STREAM_SOURCE_ALLOW_PRIVATE)%'
+
     App\Service\BackupService:
         arguments:
             $databaseUrl: '%env(DATABASE_URL)%'

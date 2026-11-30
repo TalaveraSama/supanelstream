@@ -27,9 +27,16 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   function logout(): void {
+    const current = token.value
     token.value = ''
     user.value = null
     localStorage.removeItem('fpc_token')
+    if (current !== '') {
+      void fetch('/api/v1/auth/logout', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${current}` },
+      }).catch(() => undefined)
+    }
   }
 
   return { token, user, loading, isAuthenticated, login, loadUser, logout }
