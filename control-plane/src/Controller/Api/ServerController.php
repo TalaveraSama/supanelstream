@@ -9,6 +9,7 @@ use App\Entity\ServerLease;
 use App\Entity\Tenant;
 use App\Entity\User;
 use App\Security\ServerLeaseService;
+use App\Service\ServerProbeService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -23,6 +24,7 @@ final class ServerController
         private readonly EntityManagerInterface $em,
         private readonly Security $security,
         private readonly ServerLeaseService $leases,
+        private readonly ServerProbeService $probe,
         private readonly string $lbRegistryToken = '',
         private readonly string $lbMainUrl = '',
     ) {
@@ -46,7 +48,7 @@ final class ServerController
             if ($server->role() === 'main' && $this->lbMainUrl !== '') {
                 continue;
             }
-            if (!$server->healthy()) {
+            if (!$server->routable()) {
                 continue;
             }
             $backends[] = [
@@ -58,7 +60,7 @@ final class ServerController
         return new JsonResponse(['backends' => $backends]);
     }
 
-    #[Route('/api/v1/servers', name: 'api_servers_list', methods: ['GET'])]    public function list(): JsonResponse
+    #[Route('/api/v1/servers', name: 'api_servers_list', methods: ['GET'])]    public function list(Request $request): JsonResponse
     {
         $tenant = $this->tenant();
         if ($tenant === null || !$this->canManage()) {
@@ -69,6 +71,24 @@ final class ServerController
             ['tenant' => $tenant],
             ['name' => 'ASC']
         );
+
+        // XUI One model: every panel has exactly one "main" server — the panel
+        // host itself. Create it on first visit so the section starts whole.
+        $hasMain = false;
+        foreach ($servers as $server) {
+            if ($server->role() === 'main' || $server->name() === 'main') {
+                $hasMain = true;
+                break;
+            }
+        }
+        if (!$hasMain) {
+            $main = new Server($tenant, 'main', $request->getHost() !== '' ? $request->getHost() : '127.0.0.1', 80, 'main');
+            $main->setHeartbeatTokenHash(hash('sha256', bin2hex(random_bytes(24))));
+            $this->em->persist($main);
+            $this->em->flush();
+            $servers[] = $main;
+            usort($servers, static fn (Server $a, Server $b): int => strcmp($a->name(), $b->name()));
+        }
 
         return new JsonResponse(['data' => array_map($this->present(...), $servers)]);
     }
@@ -92,12 +112,20 @@ final class ServerController
                 (string) $data['name'],
                 (string) $data['host'],
                 isset($data['port']) ? (int) $data['port'] : 80,
-                isset($data['role']) ? (string) $data['role'] : 'edge'
+                isset($data['role']) ? (string) $data['role'] : 'lb'
+            );
+            $server->setSsh(
+                isset($data['ssh_port']) ? (int) $data['ssh_port'] : 22,
+                isset($data['ssh_user']) ? (string) $data['ssh_user'] : 'root'
             );
         } catch (\InvalidArgumentException $exception) {
             return $this->problem(Response::HTTP_UNPROCESSABLE_ENTITY, $exception->getMessage());
         }
 
+        if ($server->role() === 'lb') {
+            // Held back from the LB registry until the install check passes.
+            $server->markPending();
+        }
         $server->setEnabled(isset($data['enabled']) ? (bool) $data['enabled'] : true);
         $heartbeatToken = bin2hex(random_bytes(24));
         $server->setHeartbeatTokenHash(hash('sha256', $heartbeatToken));
@@ -143,6 +171,12 @@ final class ServerController
                 );
             }
             if (isset($data['role'])) $server->setRole((string) $data['role']);
+            if (isset($data['ssh_port']) || isset($data['ssh_user'])) {
+                $server->setSsh(
+                    isset($data['ssh_port']) ? (int) $data['ssh_port'] : $server->sshPort(),
+                    isset($data['ssh_user']) ? (string) $data['ssh_user'] : $server->sshUser()
+                );
+            }
             if (isset($data['enabled'])) $server->setEnabled((bool) $data['enabled']);
         } catch (\InvalidArgumentException $exception) {
             return $this->problem(Response::HTTP_UNPROCESSABLE_ENTITY, $exception->getMessage());
@@ -175,6 +209,25 @@ final class ServerController
             return $this->problem(Response::HTTP_NOT_FOUND, 'Server not found.');
         }
         $server->setEnabled(false);
+        $this->em->flush();
+
+        return new JsonResponse($this->present($server));
+    }
+
+    /**
+     * XUI One "install server" flow: verify SSH + streaming reachability of a
+     * registered load balancer before it is allowed to receive stream traffic.
+     */
+    #[Route('/api/v1/servers/{id}/install', name: 'api_servers_install', methods: ['POST'])]
+    public function install(string $id): JsonResponse
+    {
+        $server = $this->find($id);
+        if ($server === null) {
+            return $this->problem(Response::HTTP_NOT_FOUND, 'Server not found.');
+        }
+
+        $result = $this->probe->probe($server);
+        $server->recordInstall($result['ok'], $result['detail']);
         $this->em->flush();
 
         return new JsonResponse($this->present($server));
@@ -263,6 +316,12 @@ final class ServerController
             }
         }
 
+        // XUI-style monitoring: nodes may report cpu/memory/connections with
+        // the heartbeat; the Servers and Engine views render the latest sample.
+        $body = json_decode($request->getContent(), true);
+        if (is_array($body) && isset($body['stats']) && is_array($body['stats'])) {
+            $server->recordStats($body['stats']);
+        }
         $server->touch();
         $this->em->flush();
 
@@ -315,6 +374,14 @@ final class ServerController
             'enabled' => $server->enabled(),
             'healthy' => $server->healthy(),
             'last_seen_at' => $server->lastSeenAt()?->format(\DATE_ATOM),
+            'ssh_port' => $server->sshPort(),
+            'ssh_user' => $server->sshUser(),
+            'install_status' => $server->installStatus(),
+            'install_detail' => $server->installDetail(),
+            'installed_at' => $server->installedAt()?->format(\DATE_ATOM),
+            'stats' => $server->stats(),
+            'stats_at' => $server->statsAt()?->format(\DATE_ATOM),
+            'streams_assigned' => count($server->streams()),
             'created_at' => $server->createdAt()->format(\DATE_ATOM),
         ];
     }

@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { api, type Stream, type TranscodeProfile } from '../services/api'
+import { api, type Server, type Stream, type TranscodeProfile } from '../services/api'
 import Pagination from '../components/Pagination.vue'
 
 const streams = ref<Stream[]>([])
 const profiles = ref<TranscodeProfile[]>([])
+const servers = ref<Server[]>([])
 const loading = ref(true)
 const error = ref('')
 const showForm = ref(false)
@@ -26,12 +27,14 @@ const editForm = reactive({
   timeshift_hours: 2,
   subtitle_url: '',
   subtitle_language: 'es',
+  server_ids: [] as string[],
 })
 const form = reactive({
   name: '',
   kind: 'live',
   source_url: '',
   transcode_profile: 'copy',
+  server_ids: [] as string[],
 })
 
 async function load(): Promise<void> {
@@ -41,6 +44,12 @@ async function load(): Promise<void> {
     streams.value = response.data
     total.value = response.meta.total
     profiles.value = (await api.transcodeProfiles()).data
+    try {
+      // Non-admin roles cannot list servers; the assignment box is optional.
+      servers.value = (await api.servers()).data
+    } catch {
+      servers.value = []
+    }
   } catch (exception) {
     error.value = exception instanceof Error ? exception.message : 'Failed to load streams'
   } finally {
@@ -60,6 +69,7 @@ async function create(): Promise<void> {
     form.name = ''
     form.source_url = ''
     form.transcode_profile = 'copy'
+    form.server_ids = []
     showForm.value = false
     await load()
   } catch (exception) {
@@ -121,6 +131,7 @@ function openEdit(stream: Stream): void {
   editForm.timeshift_hours = stream.timeshift_hours ?? 2
   editForm.subtitle_url = stream.subtitle_url ?? ''
   editForm.subtitle_language = stream.subtitle_language ?? 'es'
+  editForm.server_ids = [...(stream.server_ids ?? [])]
 }
 
 async function timeshift(stream: Stream): Promise<void> {
@@ -199,6 +210,21 @@ onMounted(load)
             <option v-for="profile in profiles" :key="profile.id" :value="profile.id">{{ profile.name }} ({{ profile.video_codec }}/{{ profile.audio_codec }})</option>
           </select>
         </label>
+        <div class="span-2">
+          <span class="muted">Streaming servers — XUI style (empty = main / local)</span>
+          <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px">
+            <label
+              v-for="server in servers"
+              :key="server.id"
+              style="display: inline-flex; gap: 4px; align-items: center; font-weight: 400"
+            >
+              <input v-model="form.server_ids" type="checkbox" :value="server.id" />
+              {{ server.name }}
+              <span class="pill">{{ server.role }}</span>
+            </label>
+            <small v-if="servers.length === 0" class="muted">No servers registered yet</small>
+          </div>
+        </div>
         <button class="primary" type="submit">Create stream</button>
       </form>
 
@@ -315,6 +341,21 @@ onMounted(load)
               <option v-for="profile in profiles" :key="profile.id" :value="profile.id">{{ profile.name }} ({{ profile.video_codec }}/{{ profile.audio_codec }})</option>
             </select>
           </label>
+          <div class="span-2">
+            <span class="muted">Streaming servers — XUI style (empty = main / local)</span>
+            <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px">
+              <label
+                v-for="server in servers"
+                :key="server.id"
+                style="display: inline-flex; gap: 4px; align-items: center; font-weight: 400"
+              >
+                <input v-model="editForm.server_ids" type="checkbox" :value="server.id" />
+                {{ server.name }}
+                <span class="pill">{{ server.role }}</span>
+              </label>
+              <small v-if="servers.length === 0" class="muted">No servers registered yet</small>
+            </div>
+          </div>
           <p class="muted span-2">Los cambios de source y perfil aplican en el próximo playback.</p>
           <button class="primary" type="submit">Save changes</button>
         </form>
