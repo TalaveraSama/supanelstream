@@ -1,0 +1,15 @@
+[Unit]
+Description=Su Stream Panel native backup
+After=postgresql.service
+Requires=postgresql.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/fork-panel-core
+Environment=BACKUP_DIR=/var/backups/fork-panel-core
+Environment=BACKUP_KEEP_DAYS=14
+ExecStart=/opt/fork-panel-core/scripts/backup-native.sh
+User=root
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7

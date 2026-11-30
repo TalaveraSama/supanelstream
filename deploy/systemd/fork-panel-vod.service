@@ -1,0 +1,11 @@
+[Unit]
+Description=Su Stream Panel VOD queue tick
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=www-data
+Group=www-data
+WorkingDirectory=/opt/fork-panel-core/control-plane
+ExecStart=/usr/bin/php bin/console app:vod:tick
+Nice=5

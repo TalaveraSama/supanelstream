@@ -1,0 +1,32 @@
+# Environment
+.env
+.env.local
+*.local
+!control-plane/.env
+
+# Go
+data-plane/bin/
+data-plane/coverage.out
+data-plane/*.test
+
+# PHP / Symfony
+control-plane/vendor/
+control-plane/var/
+control-plane/.env.local
+control-plane/config/reference.php
+control-plane/.phpunit.cache/
+control-plane/public/bundles/
+
+# Node / Vue
+web/node_modules/
+web/dist/
+web/.vite/
+
+# Docker / runtime
+data/
+/storage/
+backups/
+dist/
+*.log
+.DS_Store
+Thumbs.db

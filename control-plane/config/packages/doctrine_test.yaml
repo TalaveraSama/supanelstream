@@ -1,0 +1,4 @@
+when@test:
+    doctrine:
+        dbal:
+            url: 'sqlite:///%kernel.project_dir%/var/test.db'

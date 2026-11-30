@@ -1,0 +1,4 @@
+#EXTM3U
+#EXT-X-SESSION-DATA:DATA-ID="com.xui.1_5_13"
+#EXTINF:-1 xui-id="1" tvg-id="" tvg-name="LAB LOOP" tvg-logo="" group-title="LAB",LAB LOOP
+http://192.168.1.34:80/live/2d3a95bc2990499c157744b3fc11acaf/1.ts

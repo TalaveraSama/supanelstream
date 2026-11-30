@@ -1,0 +1,66 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  data-plane:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: data-plane
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+      - run: go vet ./...
+      - run: go test -race ./...
+
+  control-plane:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: panel
+          POSTGRES_USER: panel
+          POSTGRES_PASSWORD: panel
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U panel -d panel"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+    defaults:
+      run:
+        working-directory: control-plane
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: pdo_pgsql, pdo_sqlite, intl
+          coverage: none
+      - run: composer validate --strict
+      - run: composer install --no-interaction --prefer-dist
+      - run: php bin/console lint:yaml config
+      - run: php bin/console lint:container
+      - run: vendor/bin/phpunit
+        env:
+          APP_ENV: test
+          APP_SECRET: test-secret
+          DATABASE_URL: postgresql://panel:panel@127.0.0.1:5432/panel?serverVersion=17&charset=utf8
+          REDIS_URL: redis://127.0.0.1:6379
+          STREAM_GATEWAY_URL: http://127.0.0.1:8081
+          STREAM_GRANT_SECRET: "0123456789abcdef0123456789abcdef"

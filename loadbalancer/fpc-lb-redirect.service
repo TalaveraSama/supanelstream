@@ -1,0 +1,13 @@
+[Unit]
+Description=Redirect public HTTP 80 to Su Stream Panel load balancer
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c '/usr/sbin/iptables -t nat -C PREROUTING -p tcp --dport 80 -j REDIRECT --to-ports 8088 2>/dev/null || /usr/sbin/iptables -t nat -I PREROUTING 1 -p tcp --dport 80 -j REDIRECT --to-ports 8088'
+ExecStop=/bin/sh -c '/usr/sbin/iptables -t nat -D PREROUTING -p tcp --dport 80 -j REDIRECT --to-ports 8088 2>/dev/null || true'
+
+[Install]
+WantedBy=multi-user.target
