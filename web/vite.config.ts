@@ -13,6 +13,7 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
-    sourcemap: true,
+    // Never ship source maps in release bundles: they expose the full frontend source.
+    sourcemap: false,
   },
 })

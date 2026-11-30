@@ -8,7 +8,7 @@ en `docs/vps-deployment.md`).
 
 | Asset del release | Cuándo usarlo |
 |---|---|
-| `fork-panel-core-<v>-linux-amd64.tar.gz` | **Recomendado**: incluye `vendor/` de PHP, el binario del data plane para Linux x86_64, los assets web compilados y `scripts/upgrade.sh`. No requiere composer ni Go en el servidor. |
+| `fork-panel-core-<v>-linux-amd64.tar.gz` | **Recomendado**: incluye `vendor/` de PHP, el binario del data plane para Linux x86_64, los assets web compilados y `deploy/upgrade.sh`. No requiere composer ni Go en el servidor. |
 | `fork-panel-core-<v>-source.tar.gz` | Instalación/actualización compilando en el destino: requiere `composer` (y Go solo si hay que recompilar el gateway). |
 | `data-plane-gateway-linux-amd64` | Solo el binario del data plane, por si se quiere actualizar ese servicio a mano. |
 | `SHA256SUMS` | Verificación de integridad de todos los assets. |

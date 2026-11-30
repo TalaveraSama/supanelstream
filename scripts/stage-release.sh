@@ -50,13 +50,16 @@ mkdir -p dist/release dist/out
 copytree control-plane "$SRC/control-plane" \
   --exclude='./vendor' --exclude='./var' --exclude='./.env' \
   --exclude='./.env.local' --exclude='./.phpunit.cache'
-copytree web/dist "$SRC/web-dist"
+copytree web/dist "$SRC/web-dist" --exclude='*.map'
 copytree data-plane "$SRC/data-plane" --exclude='./bin' --exclude='./gateway'
 copytree deploy "$SRC/deploy"
 copytree scripts "$SRC/scripts"
 cp README.md LICENSE compose.yaml .env.example api/openapi.yaml "$SRC/"
 cp docs/upgrade.md "$SRC/UPGRADE.md"
 echo "$VERSION" > "$SRC/VERSION"
+
+# Bundled scripts must be runnable as documented (sudo ./deploy/upgrade.sh).
+find "$SRC/deploy" "$SRC/scripts" -name '*.sh' -exec chmod 0755 {} +
 
 # ---- full bundle ----------------------------------------------------------
 cp -a "$SRC" "$FULL"

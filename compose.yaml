@@ -3,10 +3,11 @@ name: fork-panel-core
 services:
   postgres:
     image: postgres:17-alpine
+    # Development defaults only: override POSTGRES_* in .env for anything public.
     environment:
-      POSTGRES_DB: panel
-      POSTGRES_USER: panel
-      POSTGRES_PASSWORD: panel
+      POSTGRES_DB: ${POSTGRES_DB:-panel}
+      POSTGRES_USER: ${POSTGRES_USER:-panel}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-panel}
     ports:
       - "5432:5432"
     volumes:
