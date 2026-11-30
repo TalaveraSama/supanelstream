@@ -45,6 +45,13 @@ jobs:
     defaults:
       run:
         working-directory: control-plane
+    env:
+      APP_ENV: test
+      APP_SECRET: test-secret
+      DATABASE_URL: postgresql://panel:panel@127.0.0.1:5432/panel?serverVersion=17&charset=utf8
+      REDIS_URL: redis://127.0.0.1:6379
+      STREAM_GATEWAY_URL: http://127.0.0.1:8081
+      STREAM_GRANT_SECRET: "0123456789abcdef0123456789abcdef"
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
@@ -55,12 +62,19 @@ jobs:
       - run: composer validate --strict
       - run: composer install --no-interaction --prefer-dist
       - run: php bin/console lint:yaml config
-      - run: php bin/console lint:container
-      - run: vendor/bin/phpunit
-        env:
-          APP_ENV: test
-          APP_SECRET: test-secret
-          DATABASE_URL: postgresql://panel:panel@127.0.0.1:5432/panel?serverVersion=17&charset=utf8
-          REDIS_URL: redis://127.0.0.1:6379
-          STREAM_GATEWAY_URL: http://127.0.0.1:8081
-          STREAM_GRANT_SECRET: "0123456789abcdef0123456789abcdef"
+      - name: lint:container
+        run: |
+          out=$(php bin/console lint:container 2>&1) && status=0 || status=$?
+          printf '%s\n' "$out"
+          if [ "$status" -ne 0 ]; then
+            printf '%s\n' "$out" | grep -iE "error|exception|invalid|not found|autowir" | head -8 | sed 's/^/::error::/'
+            exit "$status"
+          fi
+      - name: phpunit
+        run: |
+          out=$(vendor/bin/phpunit 2>&1) && status=0 || status=$?
+          printf '%s\n' "$out"
+          if [ "$status" -ne 0 ]; then
+            printf '%s\n' "$out" | grep -E "^[0-9]+\)|FAILURES|Tests:|ERRORS" | head -10 | sed 's/^/::error::/'
+            exit "$status"
+          fi
