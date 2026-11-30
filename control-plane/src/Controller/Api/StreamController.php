@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller\Api;
 
 use App\Entity\Category;
+use App\Entity\Server;
 use App\Entity\Stream;
 use App\Entity\Tenant;
 use App\Entity\User;
@@ -95,6 +96,10 @@ final class StreamController
                     $data['subtitle_url'] !== null ? (string) $data['subtitle_url'] : null,
                     (string) ($data['subtitle_language'] ?? 'es')
                 );
+            }
+            if (array_key_exists('server_ids', $data)) {
+                $ids = is_array($data['server_ids']) ? $data['server_ids'] : [];
+                $stream->assignServers($this->resolveServers($ids, $tenant));
             }
         } catch (\InvalidArgumentException $exception) {
             return $this->problem(Response::HTTP_UNPROCESSABLE_ENTITY, $exception->getMessage());
@@ -199,6 +204,10 @@ final class StreamController
                     array_key_exists('duration', $data) ? ($data['duration'] !== null ? (int) $data['duration'] : null) : $stream->duration(),
                 );
             }
+            if (array_key_exists('server_ids', $data)) {
+                $ids = is_array($data['server_ids']) ? $data['server_ids'] : [];
+                $stream->assignServers($this->resolveServers($ids, $stream->tenant()));
+            }
         } catch (\InvalidArgumentException $exception) {
             return $this->problem(Response::HTTP_UNPROCESSABLE_ENTITY, $exception->getMessage());
         }
@@ -268,6 +277,7 @@ final class StreamController
             'timeshift_hours' => $stream->timeshiftHours(),
             'subtitle_url' => $stream->subtitleUrl(),
             'subtitle_language' => $stream->subtitleLanguage(),
+            'server_ids' => $stream->serverIds(),
             'enabled' => $stream->enabled(),
             'created_at' => $stream->createdAt()->format(\DATE_ATOM),
         ];
@@ -276,6 +286,31 @@ final class StreamController
     private function json(Request $request): mixed
     {
         return json_decode($request->getContent(), true);
+    }
+
+    /**
+     * Resolve XUI-style "Streaming servers" assignment ids to tenant servers.
+     *
+     * @param list<mixed> $ids
+     * @return list<Server>
+     */
+    private function resolveServers(array $ids, \App\Entity\Tenant $tenant): array
+    {
+        $servers = [];
+        foreach ($ids as $id) {
+            try {
+                $uuid = \Symfony\Component\Uid\Uuid::fromString((string) $id);
+            } catch (\InvalidArgumentException) {
+                throw new \InvalidArgumentException('Unknown server id.');
+            }
+            $server = $this->em->find(Server::class, $uuid);
+            if (!$server instanceof Server || !$server->tenant()->id()->equals($tenant->id())) {
+                throw new \InvalidArgumentException('Unknown server id.');
+            }
+            $servers[] = $server;
+        }
+
+        return $servers;
     }
 
     /**

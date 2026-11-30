@@ -38,6 +38,7 @@ export interface Stream {
   timeshift_hours?: number
   subtitle_url?: string | null
   subtitle_language?: string
+  server_ids?: string[]
   enabled: boolean
   created_at: string
 }
@@ -162,10 +163,18 @@ export interface Server {
   name: string
   host: string
   port: number
-  role: 'main' | 'edge'
+  role: 'main' | 'lb'
   enabled: boolean
   healthy: boolean
   last_seen_at: string | null
+  ssh_port: number
+  ssh_user: string
+  install_status: 'pending' | 'installed' | 'failed' | null
+  install_detail: string | null
+  installed_at: string | null
+  stats: Record<string, number> | null
+  stats_at: string | null
+  streams_assigned: number
   created_at: string
 }
 
@@ -340,10 +349,29 @@ export interface EngineStreamRow {
   state: EngineState
   progress: EngineProgress | null
   vod: VodJob | null
+  servers?: Array<{ id: string; name: string; role: 'main' | 'lb'; healthy: boolean; status: 'online' | 'offline' }>
+}
+
+export interface EngineServerRow {
+  id: string
+  name: string
+  role: 'main' | 'lb'
+  host: string
+  port: number
+  enabled: boolean
+  healthy: boolean
+  last_seen_at: string | null
+  install_status: 'pending' | 'installed' | 'failed' | null
+  install_detail: string | null
+  stats: Record<string, number> | null
+  stats_at: string | null
+  streams_assigned: number
+  streams_running: number
 }
 
 export interface EngineOverview {
   data: EngineStreamRow[]
+  servers: EngineServerRow[]
   summary: {
     streams: number
     running: number
@@ -725,6 +753,8 @@ export const api = {
     request<Server>(`/api/v1/servers/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
   deleteServer: (id: string) => request<void>(`/api/v1/servers/${id}`, { method: 'DELETE' }),
   drainServer: (id: string) => request<Server>(`/api/v1/servers/${id}/drain`, { method: 'POST' }),
+  installServer: (id: string) =>
+    request<Server>(`/api/v1/servers/${id}/install`, { method: 'POST' }),
   tickets: () => request<{ data: Ticket[] }>('/api/v1/tickets'),
   ticket: (id: string) => request<TicketDetail>(`/api/v1/tickets/${id}`),
   createTicket: (body: Record<string, unknown>) =>

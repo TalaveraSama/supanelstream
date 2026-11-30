@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Entity;
 
+use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Uid\Uuid;
 
@@ -81,6 +83,19 @@ class Stream
     #[ORM\Column(name: 'subtitle_language', type: 'string', length: 8, options: ['default' => 'es'])]
     private string $subtitleLanguage = 'es';
 
+    /**
+     * Streaming nodes this stream runs on (XUI One "Streaming servers").
+     *
+     * @var Collection<int, Server>
+     */
+    #[ORM\ManyToMany(targetEntity: Server::class)]
+    #[ORM\JoinTable(
+        name: 'stream_servers',
+        joinColumns: [new ORM\JoinColumn(name: 'stream_id', referencedColumnName: 'id', onDelete: 'CASCADE')],
+        inverseJoinColumns: [new ORM\JoinColumn(name: 'server_id', referencedColumnName: 'id', onDelete: 'CASCADE')]
+    )]
+    private Collection $servers;
+
     public function __construct(Tenant $tenant, string $name, string $kind, string $sourceUrl)
     {
         if (!in_array($kind, self::KINDS, true)) {
@@ -98,6 +113,7 @@ class Stream
         $this->sourceUrl = $sourceUrl;
         $this->createdAt = new \DateTimeImmutable();
         $this->updatedAt = $this->createdAt;
+        $this->servers = new ArrayCollection();
     }
 
     public static function isHttpUrl(string $url): bool
@@ -308,6 +324,39 @@ class Stream
     {
         $this->enabled = true;
         $this->touch();
+    }
+
+    /** @return Collection<int, Server> */
+    public function servers(): Collection
+    {
+        return $this->servers;
+    }
+
+    /**
+     * Replace the streaming-server assignment (XUI: edit stream → Streaming servers).
+     *
+     * @param list<Server> $servers
+     */
+    public function assignServers(array $servers): void
+    {
+        $this->servers->clear();
+        foreach ($servers as $server) {
+            if (!$this->servers->contains($server)) {
+                $this->servers->add($server);
+            }
+        }
+        $this->touch();
+    }
+
+    /** @return list<string> */
+    public function serverIds(): array
+    {
+        $ids = [];
+        foreach ($this->servers as $server) {
+            $ids[] = $server->id()->toRfc4122();
+        }
+
+        return $ids;
     }
 
     private function touch(): void

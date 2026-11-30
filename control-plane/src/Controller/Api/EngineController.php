@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller\Api;
 
+use App\Entity\Server;
 use App\Entity\Stream;
 use App\Entity\User;
 use App\Settings\FfmpegSettings;
@@ -59,14 +60,49 @@ final class EngineController
         }
 
         $streams = $this->em->getRepository(Stream::class)->findBy(['tenant' => $user->tenant()]);
+        $servers = $this->em->getRepository(Server::class)->findBy(['tenant' => $user->tenant()]);
+        $mainServer = null;
+        foreach ($servers as $server) {
+            if ($server->role() === 'main') {
+                $mainServer = $server;
+                break;
+            }
+        }
+
         $items = [];
         $running = 0;
         $offline = 0;
+        /** @var array<string, int> $runningByServer */
+        $runningByServer = [];
 
         foreach ($streams as $stream) {
             $item = $this->streamRow($stream);
             $running += $item['state']['running'] ? 1 : 0;
             $offline += $item['state']['status'] === 'offline' ? 1 : 0;
+
+            // XUI One monitoring: per-server status of this stream. An
+            // unassigned stream is served by the main node by definition.
+            $assigned = $stream->servers()->toArray();
+            if ($assigned === [] && $mainServer !== null) {
+                $assigned = [$mainServer];
+            }
+            $item['servers'] = array_map(static function (Server $node): array {
+                $healthy = $node->healthy();
+
+                return [
+                    'id' => $node->id()->toRfc4122(),
+                    'name' => $node->name(),
+                    'role' => $node->role(),
+                    'healthy' => $healthy,
+                    'status' => $healthy ? 'online' : 'offline',
+                ];
+            }, $assigned);
+            if ($item['state']['running']) {
+                foreach ($assigned as $node) {
+                    $key = $node->id()->toRfc4122();
+                    $runningByServer[$key] = ($runningByServer[$key] ?? 0) + 1;
+                }
+            }
             $items[] = $item;
         }
 
@@ -81,8 +117,30 @@ final class EngineController
             }
         }
 
+        $serverRows = array_map(function (Server $node) use ($runningByServer): array {
+            $key = $node->id()->toRfc4122();
+
+            return [
+                'id' => $key,
+                'name' => $node->name(),
+                'role' => $node->role(),
+                'host' => $node->host(),
+                'port' => $node->port(),
+                'enabled' => $node->enabled(),
+                'healthy' => $node->healthy(),
+                'last_seen_at' => $node->lastSeenAt()?->format(\DATE_ATOM),
+                'install_status' => $node->installStatus(),
+                'install_detail' => $node->installDetail(),
+                'stats' => $node->stats(),
+                'stats_at' => $node->statsAt()?->format(\DATE_ATOM),
+                'streams_assigned' => count($node->streams()),
+                'streams_running' => $runningByServer[$key] ?? 0,
+            ];
+        }, $servers);
+
         return new JsonResponse([
             'data' => $items,
+            'servers' => $serverRows,
             'summary' => [
                 'streams' => count($items),
                 'running' => $running,

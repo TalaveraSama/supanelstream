@@ -18,6 +18,18 @@ let timer: number | undefined
 
 const summary = computed(() => overview.value?.summary ?? null)
 const rows = computed(() => overview.value?.data ?? [])
+const serverRows = computed(() => overview.value?.servers ?? [])
+
+function serverStats(server: (typeof serverRows.value)[number]): string {
+  if (!server.stats) return 'no stats yet'
+  const parts: string[] = []
+  const stats = server.stats
+  if (typeof stats.cpu_percent === 'number') parts.push(`cpu ${Math.round(stats.cpu_percent)}%`)
+  if (typeof stats.memory_percent === 'number') parts.push(`mem ${Math.round(stats.memory_percent)}%`)
+  if (typeof stats.connections === 'number') parts.push(`${Math.round(stats.connections)} conn`)
+  if (typeof stats.bandwidth_mbps === 'number') parts.push(`${stats.bandwidth_mbps.toFixed(1)} Mbps`)
+  return parts.length > 0 ? parts.join(' · ') : 'no stats yet'
+}
 
 async function load(): Promise<void> {
   try {
@@ -140,6 +152,36 @@ onBeforeUnmount(() => {
       </article>
     </div>
 
+    <div class="card" v-if="serverRows.length > 0">
+      <div class="card-head">
+        <div>
+          <h2>Streaming servers</h2>
+          <p class="muted">
+            Main + LB nodes with heartbeat, install state and per-server stream counts.
+          </p>
+        </div>
+        <router-link to="/servers" class="link-button">Manage servers</router-link>
+      </div>
+      <div class="grid cards engine-gw">
+        <div class="card" v-for="server in serverRows" :key="server.id">
+          <p class="muted">
+            {{ server.name }}
+            <span :class="['pill', server.role === 'main' ? 'ok' : '']">{{ server.role }}</span>
+          </p>
+          <strong class="metric">
+            {{ server.streams_running }}<small style="font-size: 0.5em"> / {{ server.streams_assigned }}</small>
+          </strong>
+          <small>
+            streams running
+            <span :class="['pill', server.healthy ? 'ok' : 'warn']">
+              {{ server.healthy ? 'healthy' : 'stale' }}
+            </span>
+          </small>
+          <small class="muted">{{ serverStats(server) }}</small>
+        </div>
+      </div>
+    </div>
+
     <div class="card">
       <div class="card-head">
         <div>
@@ -169,6 +211,15 @@ onBeforeUnmount(() => {
           <tr v-for="row in rows" :key="row.id">
             <td>
               <router-link :to="`/streams/${row.id}/player`" class="link-button">{{ row.name }}</router-link>
+              <small v-if="row.servers && row.servers.length > 0" class="muted">
+                ·
+                <span
+                  v-for="node in row.servers"
+                  :key="node.id"
+                  :class="['pill', node.status === 'online' ? 'ok' : 'warn']"
+                  :title="`${node.name} (${node.role})`"
+                >{{ node.name }}</span>
+              </small>
               <small v-if="row.state.prolonged" class="engine-prolonged">
                 offline {{ offlineSeconds(row) }} s (≥150 s, escalation active)
               </small>
