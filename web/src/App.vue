@@ -1,14 +1,20 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from './stores/auth'
+import { useModulesStore } from './stores/modules'
 import GlobalSearch from './components/GlobalSearch.vue'
 import NotificationBell from './components/NotificationBell.vue'
 import { applyTheme, storedTheme, type Theme } from './theme'
 
 const auth = useAuthStore()
+const modules = useModulesStore()
 const route = useRoute()
 const router = useRouter()
+
+onMounted(() => {
+  if (auth.isAuthenticated) void modules.load()
+})
 const theme = ref<Theme>(storedTheme())
 
 const themeTitle = computed(() => {
@@ -54,6 +60,10 @@ const pageTitle = computed(() => {
     'ffmpeg-settings': 'FFmpeg Settings',
     'transcode-profiles': 'Transcode Profiles',
     modules: 'Modules',
+    'module-astra': 'Astra (Cesbo)',
+    'module-flussonic': 'Flussonic',
+    'module-xui': 'XUI One migration',
+    'module-drm': 'DRM',
     player: 'Test player',
   }
   return titles[String(route.name)] ?? 'Panel'
@@ -77,6 +87,7 @@ function toggleTheme(): void {
 
 function logout(): void {
   auth.logout()
+  modules.reset()
   router.push({ name: 'login' })
 }
 </script>
@@ -257,6 +268,26 @@ function logout(): void {
             <li v-if="canManage" class="nav-item">
               <router-link to="/modules" class="nav-link" :class="{ active: isActive('/modules') }">
                 <i class="nav-icon fas fa-puzzle-piece"></i><p>Modules</p>
+              </router-link>
+            </li>
+            <li v-if="modules.has('astra')" class="nav-item">
+              <router-link to="/modules/astra" class="nav-link" :class="{ active: isActive('/modules/astra') }">
+                <i class="nav-icon fas fa-broadcast-tower"></i><p>Astra (Cesbo)</p>
+              </router-link>
+            </li>
+            <li v-if="modules.has('flussonic')" class="nav-item">
+              <router-link to="/modules/flussonic" class="nav-link" :class="{ active: isActive('/modules/flussonic') }">
+                <i class="nav-icon fas fa-video"></i><p>Flussonic</p>
+              </router-link>
+            </li>
+            <li v-if="modules.has('xui-migration')" class="nav-item">
+              <router-link to="/modules/xui-migration" class="nav-link" :class="{ active: isActive('/modules/xui-migration') }">
+                <i class="nav-icon fas fa-database"></i><p>XUI Migration</p>
+              </router-link>
+            </li>
+            <li v-if="modules.has('drm')" class="nav-item">
+              <router-link to="/modules/drm" class="nav-link" :class="{ active: isActive('/modules/drm') }">
+                <i class="nav-icon fas fa-lock"></i><p>DRM</p>
               </router-link>
             </li>
             <li v-if="canManage" class="nav-item">

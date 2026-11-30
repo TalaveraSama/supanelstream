@@ -582,6 +582,111 @@ export const api = {
   updateModule: (id: string, body: Record<string, unknown>) =>
     request<Record<string, unknown>>(`/api/v1/modules/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
   deleteModule: (id: string) => request<void>(`/api/v1/modules/${id}`, { method: 'DELETE' }),
+  modulesCatalog: () =>
+    request<{
+      data: Array<{ key: string; name: string; version: string; description: string; installed: boolean; enabled: boolean }>
+    }>('/api/v1/modules/catalog'),
+  astraServers: () =>
+    request<{ servers: Array<{ idx: number; name: string; url: string; user: string; pass_set: boolean }> }>(
+      '/api/v1/modules/astra/servers',
+    ),
+  astraAddServer: (body: { name: string; url: string; user: string; pass: string }) =>
+    request<Record<string, unknown>>('/api/v1/modules/astra/servers', { method: 'POST', body: JSON.stringify(body) }),
+  astraDeleteServer: (idx: number) => request<void>(`/api/v1/modules/astra/servers/${idx}`, { method: 'DELETE' }),
+  astraProbe: (idx: number) =>
+    request<{ ok: boolean; error: string | null; version: unknown; system: unknown }>(
+      `/api/v1/modules/astra/servers/${idx}/probe`,
+      { method: 'POST' },
+    ),
+  astraStreams: (idx: number) =>
+    request<{ streams: Array<Record<string, unknown>> }>(`/api/v1/modules/astra/servers/${idx}/streams`),
+  astraRestartStream: (idx: number, streamId: string) =>
+    request<{ status: string }>(`/api/v1/modules/astra/servers/${idx}/streams/${encodeURIComponent(streamId)}/restart`, {
+      method: 'POST',
+    }),
+  astraToggleStream: (idx: number, streamId: string) =>
+    request<{ status: string }>(`/api/v1/modules/astra/servers/${idx}/streams/${encodeURIComponent(streamId)}/toggle`, {
+      method: 'POST',
+    }),
+  astraRestartServer: (idx: number) =>
+    request<{ status: string }>(`/api/v1/modules/astra/servers/${idx}/restart`, { method: 'POST' }),
+  flussonicServers: () =>
+    request<{ servers: Array<{ idx: number; name: string; url: string; user: string; pass_set: boolean }> }>(
+      '/api/v1/modules/flussonic/servers',
+    ),
+  flussonicAddServer: (body: { name: string; url: string; user: string; pass: string }) =>
+    request<Record<string, unknown>>('/api/v1/modules/flussonic/servers', { method: 'POST', body: JSON.stringify(body) }),
+  flussonicDeleteServer: (idx: number) => request<void>(`/api/v1/modules/flussonic/servers/${idx}`, { method: 'DELETE' }),
+  flussonicProbe: (idx: number) =>
+    request<{ ok: boolean; error: string | null; status_code: number; reply: unknown }>(
+      `/api/v1/modules/flussonic/servers/${idx}/probe`,
+      { method: 'POST' },
+    ),
+  flussonicStreams: (idx: number) =>
+    request<{ streams: Array<Record<string, unknown>> }>(`/api/v1/modules/flussonic/servers/${idx}/streams`),
+  flussonicRestartStream: (idx: number, name: string) =>
+    request<{ status: string }>(`/api/v1/modules/flussonic/servers/${idx}/streams/${encodeURIComponent(name)}/restart`, {
+      method: 'POST',
+    }),
+  flussonicReload: (idx: number) =>
+    request<{ status: string }>(`/api/v1/modules/flussonic/servers/${idx}/reload`, { method: 'POST' }),
+  flussonicSessions: (idx: number, name: string) =>
+    request<{ sessions: Array<Record<string, unknown>> }>(
+      `/api/v1/modules/flussonic/servers/${idx}/sessions?name=${encodeURIComponent(name)}`,
+    ),
+  xuiConfig: () =>
+    request<{ host: string; port: number; database: string; user: string; password_set: boolean }>(
+      '/api/v1/modules/xui-migration/config',
+    ),
+  xuiSaveConfig: (body: { host: string; port: number; database: string; user: string; password?: string }) =>
+    request<{ host: string; port: number; database: string; user: string; password_set: boolean }>(
+      '/api/v1/modules/xui-migration/config',
+      { method: 'POST', body: JSON.stringify(body) },
+    ),
+  xuiTest: () =>
+    request<{ ok: boolean; version: string | null; error: string | null; tables: string[] }>(
+      '/api/v1/modules/xui-migration/test',
+      { method: 'POST' },
+    ),
+  xuiPreview: () => request<Record<string, unknown>>('/api/v1/modules/xui-migration/preview', { method: 'POST' }),
+  xuiImport: (dryRun: boolean) =>
+    request<Record<string, unknown>>('/api/v1/modules/xui-migration/import', {
+      method: 'POST',
+      body: JSON.stringify({ dry_run: dryRun }),
+    }),
+  drmKeys: () =>
+    request<{
+      keys: Array<{
+        id: string
+        name: string
+        kid: string
+        algo: string
+        enabled: boolean
+        stream_id: string | null
+        stream_name: string | null
+        created_at: string
+        hls_key_url: string
+      }>
+    }>('/api/v1/modules/drm/keys'),
+  drmCreateKey: (body: { name: string; algo: string; stream_id?: string }) =>
+    request<Record<string, unknown>>('/api/v1/modules/drm/keys', { method: 'POST', body: JSON.stringify(body) }),
+  drmDeleteKey: (id: string) => request<void>(`/api/v1/modules/drm/keys/${id}`, { method: 'DELETE' }),
+  drmConfig: () =>
+    request<{ mp4encrypt_path: string; output_dir: string; license_url: string; license_headers: Record<string, string> }>(
+      '/api/v1/modules/drm/config',
+    ),
+  drmSaveConfig: (body: Record<string, unknown>) =>
+    request<{ mp4encrypt_path: string; output_dir: string; license_url: string; license_headers: Record<string, string> }>(
+      '/api/v1/modules/drm/config',
+      { method: 'POST', body: JSON.stringify(body) },
+    ),
+  drmProtect: (body: { source_url: string; key_id: string; output_name?: string }) =>
+    request<{ file: string; url: string }>('/api/v1/modules/drm/protect', { method: 'POST', body: JSON.stringify(body) }),
+  drmLicense: (payloadB64: string) =>
+    request<{ status: number; body_b64: string }>('/api/v1/modules/drm/license', {
+      method: 'POST',
+      body: JSON.stringify({ payload_b64: payloadB64 }),
+    }),
   users: (page = 1, perPage = 100, q = '') =>
     request<{ data: Array<{ id: string; email: string; role: string; enabled: boolean; credit_cents: number; created_at: string }>; meta: { page: number; per_page: number; total: number } }>(
       `/api/v1/users?page=${page}&per_page=${perPage}${q ? `&q=${encodeURIComponent(q)}` : ''}`,
