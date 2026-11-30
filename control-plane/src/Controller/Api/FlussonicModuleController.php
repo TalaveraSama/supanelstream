@@ -35,8 +35,12 @@ final class FlussonicModuleController extends AbstractModuleController
         }
 
         $servers = $this->serversConfig();
+        $presented = [];
+        foreach ($servers as $idx => $server) {
+            $presented[] = $this->presentServer($server, $idx);
+        }
 
-        return new JsonResponse(['servers' => array_map($this->presentServer(...), $servers)]);
+        return new JsonResponse(['servers' => $presented]);
     }
 
     #[Route('/servers', name: 'servers_create', methods: ['POST'])]
