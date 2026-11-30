@@ -1,3 +1,12 @@
+parameters:
+    # %env(default::X)% devuelve null si la variable no existe, lo que rompe
+    # argumentos no-nullable (p. ej. ServerController). Estos fallbacks hacen
+    # que %env(X)% resuelva a un string cuando la variable falta.
+    env(ENGINE_PROGRESS_URL): ''
+    env(LB_REGISTRY_TOKEN): ''
+    env(LB_MAIN_URL): ''
+    env(STREAM_SOURCE_ALLOW_PRIVATE): '0'
+
 services:
     _defaults:
         autowire: true
@@ -48,12 +57,12 @@ services:
         arguments:
             $streamsDir: '%kernel.project_dir%/var/content/streams'
             $vodDir: '%kernel.project_dir%/var/content/vod'
-            $progressUrl: '%env(default::ENGINE_PROGRESS_URL)%'
+            $progressUrl: '%env(ENGINE_PROGRESS_URL)%'
 
     App\Controller\Api\ServerController:
         arguments:
-            $lbRegistryToken: '%env(default::LB_REGISTRY_TOKEN)%'
-            $lbMainUrl: '%env(default::LB_MAIN_URL)%'
+            $lbRegistryToken: '%env(LB_REGISTRY_TOKEN)%'
+            $lbMainUrl: '%env(LB_MAIN_URL)%'
 
     App\Controller\Api\TicketAttachmentController:
         arguments:
@@ -62,6 +71,10 @@ services:
     App\Controller\Api\MetricsController:
         arguments:
             $metricsToken: '%env(default::METRICS_TOKEN)%'
+
+    App\Service\SourceUrlPolicy:
+        arguments:
+            $allowPrivate: '%env(STREAM_SOURCE_ALLOW_PRIVATE)%'
 
     App\Service\BackupService:
         arguments:

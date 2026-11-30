@@ -8,7 +8,6 @@ use App\Entity\Line;
 use App\Entity\Stream;
 use App\Storage\S3Storage;
 use Symfony\Component\HttpFoundation\RequestStack;
-use Symfony\Component\Uid\Uuid;
 
 /**
  * Issues the exact grant format expected by the Go data plane.
@@ -80,7 +79,7 @@ final class StreamGrantService
      */
     private function issueForLine(Stream $stream, string $lineId, string $source, bool $isTest, ?string $sessionId = null): array
     {
-        $sessionId ??= Uuid::v7()->toRfc4122();
+        $sessionId ??= bin2hex(random_bytes(16));
         $expiresAt = time() + $this->ttl;
         $mediaUrl = $this->resolveSource($source);
         $path = strtolower((string) parse_url($source, PHP_URL_PATH));

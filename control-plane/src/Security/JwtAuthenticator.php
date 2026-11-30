@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Security;
 
 use App\Repository\UserRepository;
+use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -23,6 +24,7 @@ final class JwtAuthenticator extends AbstractAuthenticator implements Authentica
     public function __construct(
         private readonly JwtService $jwt,
         private readonly UserRepository $users,
+        private readonly CacheItemPoolInterface $revocation,
     ) {
     }
 
@@ -40,6 +42,14 @@ final class JwtAuthenticator extends AbstractAuthenticator implements Authentica
             $claims = $this->jwt->verify($token);
         } catch (\InvalidArgumentException $exception) {
             throw new CustomUserMessageAuthenticationException('Invalid or expired token.');
+        }
+
+        $jti = (string) ($claims['jti'] ?? '');
+        if ($jti !== '') {
+            $item = $this->revocation->getItem('jwt_revoked_' . $jti);
+            if ($item->isHit() && $item->get() === true) {
+                throw new CustomUserMessageAuthenticationException('Token has been revoked.');
+            }
         }
 
         $user = $this->users->find(Uuid::fromString((string) $claims['sub']));

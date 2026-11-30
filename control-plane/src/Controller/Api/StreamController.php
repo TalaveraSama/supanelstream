@@ -8,6 +8,7 @@ use App\Entity\Category;
 use App\Entity\Stream;
 use App\Entity\Tenant;
 use App\Entity\User;
+use App\Service\SourceUrlPolicy;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -20,6 +21,7 @@ final class StreamController
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly Security $security,
+        private readonly SourceUrlPolicy $sources,
     ) {
     }
 
@@ -66,6 +68,11 @@ final class StreamController
         }
         if (!Stream::isSupportedSource((string) $data['source_url'])) {
             return $this->problem(Response::HTTP_UNPROCESSABLE_ENTITY, 'source_url must be http(s) or s3.');
+        }
+        try {
+            $this->sources->assertAllowed((string) $data['source_url']);
+        } catch (\InvalidArgumentException $exception) {
+            return $this->problem(Response::HTTP_UNPROCESSABLE_ENTITY, $exception->getMessage());
         }
 
         $stream = new Stream($tenant, (string) $data['name'], (string) $data['kind'], (string) $data['source_url']);
@@ -161,6 +168,7 @@ final class StreamController
                 $stream->rename((string) $data['name']);
             }
             if (isset($data['source_url'])) {
+                $this->sources->assertAllowed((string) $data['source_url']);
                 $stream->changeSource((string) $data['source_url']);
             }
             if (isset($data['enabled'])) {

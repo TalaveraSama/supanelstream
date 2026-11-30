@@ -31,6 +31,7 @@ final class JwtService
         $now = time();
         $payload = [
             'sub' => $user->id()->toRfc4122(),
+            'jti' => bin2hex(random_bytes(16)),
             'email' => $user->email(),
             'tenant' => $user->tenant()->id()->toRfc4122(),
             'roles' => $user->getRoles(),

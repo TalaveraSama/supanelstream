@@ -20,7 +20,11 @@ final class MetricsController
     #[Route('/api/v1/metrics', name: 'metrics', methods: ['GET'])]
     public function metrics(Request $request): Response
     {
-        if (($this->metricsToken ?? '') !== '' && !hash_equals((string) $this->metricsToken, (string) $request->headers->get('X-Metrics-Token', ''))) {
+        $token = (string) ($this->metricsToken ?? '');
+        if ($token === '') {
+            return new Response("metrics disabled: set METRICS_TOKEN\n", Response::HTTP_FORBIDDEN, ['Content-Type' => 'text/plain']);
+        }
+        if (!hash_equals($token, (string) $request->headers->get('X-Metrics-Token', ''))) {
             return new Response("forbidden\n", Response::HTTP_FORBIDDEN, ['Content-Type' => 'text/plain']);
         }
 

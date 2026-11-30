@@ -4,15 +4,20 @@ declare(strict_types=1);
 
 namespace App\Streaming;
 
+use App\Service\SourceUrlPolicy;
+
 final class HttpSourceProbe implements SourceProbe
 {
-    public function __construct(private readonly int $timeoutSeconds = 5)
+    public function __construct(private readonly ?SourceUrlPolicy $policy = null, private readonly int $timeoutSeconds = 5)
     {
     }
 
     public function isAvailable(string $url): bool
     {
         if (preg_match('#^https?://#i', $url) !== 1) {
+            return false;
+        }
+        if ($this->policy !== null && !$this->policy->isAllowed($url)) {
             return false;
         }
 
@@ -24,7 +29,7 @@ final class HttpSourceProbe implements SourceProbe
 
             curl_setopt_array($handle, [
                 CURLOPT_NOBODY => true,
-                CURLOPT_FOLLOWLOCATION => true,
+                CURLOPT_FOLLOWLOCATION => false,
                 CURLOPT_RETURNTRANSFER => true,
                 CURLOPT_TIMEOUT => $this->timeoutSeconds,
                 CURLOPT_CONNECTTIMEOUT => $this->timeoutSeconds,

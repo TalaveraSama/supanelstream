@@ -9,7 +9,6 @@ use App\Entity\LineSession;
 use App\Entity\Stream;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
-use Symfony\Component\Uid\Uuid;
 
 /**
  * Enforces max_connections at grant time. The line row is locked, expired
@@ -64,7 +63,7 @@ final class LineSessionService
                 }
             }
 
-            $sessionId = Uuid::v7()->toRfc4122();
+            $sessionId = bin2hex(random_bytes(16));
             $session = new LineSession(
                 $line,
                 $sessionId,
