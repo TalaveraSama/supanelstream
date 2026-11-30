@@ -194,7 +194,9 @@ Correcciones aplicadas en la rama `arena/fde8e3df-supanelstream`:
 | **F-12** Info — CORS `*` en el data plane | 📝 Aceptado | La autorización va en el grant firmado (sin cookies); se mantiene y queda documentado. |
 | **F-13** Info — User-Agent del data plane | ✅ Corregido | `SuStreamPanel-DataPlane/0.1`. |
 
-**Verificación:** `vite build` ✓ en local; backend validado por CI (phpunit + `go test`) en el push de esta rama.
+**Verificación:** `vite build` ✓ en local; CI verde en el PR: `lint:yaml` ✓, `lint:container` ✓, `phpunit` ✓, `go vet` + `go test -race` ✓.
+
+**Nota adicional:** se corrigió un bug preexistente del import que impedía compilar el contenedor: `%env(default::X)%` devuelve `null` cuando la variable no está definida, y `ServerController` exige `string` (error `Invalid definition ... argument 4`). Se añadieron fallbacks `env(X)` en `parameters` para `LB_REGISTRY_TOKEN`, `LB_MAIN_URL`, `ENGINE_PROGRESS_URL` y `STREAM_SOURCE_ALLOW_PRIVATE`.
 
 ## Limitaciones de esta revisión
 
