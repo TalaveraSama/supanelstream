@@ -1,0 +1,10 @@
+[Unit]
+Description=Keep Su Stream Panel timeshift archives running
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=60s
+Unit=fpc-timeshift.service
+
+[Install]
+WantedBy=timers.target

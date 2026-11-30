@@ -1,0 +1,20 @@
+Proprietary License
+
+Copyright (c) 2026 TalaveraSama. All rights reserved.
+
+This software and its source code are proprietary and confidential. No part of
+this software may be copied, modified, distributed, sublicensed, or used to
+provide a commercial service without prior written permission from the copyright
+holder.
+
+This repository is an independent clean-room implementation. It does not include
+source code from XC_VM, XUI.one, Xtream Codes, or any other third-party panel.
+Third-party libraries retain their own licenses; see their package metadata.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING FROM THE USE
+OF THE SOFTWARE.
+
+This notice is not legal advice. Obtain a legal review before commercial launch.

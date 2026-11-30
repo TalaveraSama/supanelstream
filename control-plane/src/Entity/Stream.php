@@ -1,0 +1,317 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Entity;
+
+use Doctrine\ORM\Mapping as ORM;
+use Symfony\Component\Uid\Uuid;
+
+#[ORM\Entity]
+#[ORM\Table(name: 'streams')]
+#[ORM\Index(name: 'idx_streams_tenant', columns: ['tenant_id'])]
+#[ORM\UniqueConstraint(name: 'uniq_streams_tenant_xtream', columns: ['tenant_id', 'xtream_id'])]
+class Stream
+{
+    public const KINDS = ['live', 'movie', 'series'];
+
+    #[ORM\Id]
+    #[ORM\Column(type: 'uuid', unique: true)]
+    private Uuid $id;
+
+    #[ORM\Column(name: 'xtream_id', type: 'integer', options: ['default' => 0])]
+    private int $xtreamId;
+
+    #[ORM\ManyToOne(targetEntity: Tenant::class)]
+    #[ORM\JoinColumn(name: 'tenant_id', nullable: false, onDelete: 'CASCADE')]
+    private Tenant $tenant;
+
+    #[ORM\Column(type: 'string', length: 255)]
+    private string $name;
+
+    #[ORM\Column(type: 'string', length: 16)]
+    private string $kind;
+
+    #[ORM\Column(name: 'source_url', type: 'text')]
+    private string $sourceUrl;
+
+    #[ORM\Column(type: 'text', nullable: true)]
+    private ?string $description = null;
+
+    #[ORM\Column(name: 'cover_url', type: 'text', nullable: true)]
+    private ?string $coverUrl = null;
+
+    #[ORM\Column(type: 'smallint', nullable: true)]
+    private ?int $year = null;
+
+    #[ORM\Column(type: 'integer', nullable: true)]
+    private ?int $duration = null;
+
+    #[ORM\Column(type: 'boolean')]
+    private bool $enabled = true;
+
+    #[ORM\Column(name: 'created_at', type: 'datetime_immutable')]
+    private \DateTimeImmutable $createdAt;
+
+    #[ORM\Column(name: 'updated_at', type: 'datetime_immutable')]
+    private \DateTimeImmutable $updatedAt;
+
+    #[ORM\Column(name: 'transcode_profile', type: 'text', nullable: true)]
+    private ?string $transcodeProfile = null;
+
+    #[ORM\ManyToOne(targetEntity: Category::class)]
+    #[ORM\JoinColumn(name: 'category_id', nullable: true, onDelete: 'SET NULL')]
+    private ?Category $category = null;
+
+    #[ORM\Column(type: 'integer', options: ['default' => 0])]
+    private int $position = 0;
+
+    #[ORM\Column(name: 'timeshift_enabled', type: 'boolean', options: ['default' => false])]
+    private bool $timeshiftEnabled = false;
+
+    #[ORM\Column(name: 'timeshift_hours', type: 'smallint', options: ['default' => 2])]
+    private int $timeshiftHours = 2;
+
+    #[ORM\Column(name: 'ingest_key', type: 'string', length: 64, nullable: true, unique: true)]
+    private ?string $ingestKey = null;
+
+    #[ORM\Column(name: 'subtitle_url', type: 'text', nullable: true)]
+    private ?string $subtitleUrl = null;
+
+    #[ORM\Column(name: 'subtitle_language', type: 'string', length: 8, options: ['default' => 'es'])]
+    private string $subtitleLanguage = 'es';
+
+    public function __construct(Tenant $tenant, string $name, string $kind, string $sourceUrl)
+    {
+        if (!in_array($kind, self::KINDS, true)) {
+            throw new \InvalidArgumentException('Unsupported stream kind');
+        }
+        if (!self::isSupportedSource($sourceUrl)) {
+            throw new \InvalidArgumentException('Source must be http(s) or s3');
+        }
+
+        $this->id = Uuid::v7();
+        $this->xtreamId = random_int(1, 2_000_000_000);
+        $this->tenant = $tenant;
+        $this->name = $name;
+        $this->kind = $kind;
+        $this->sourceUrl = $sourceUrl;
+        $this->createdAt = new \DateTimeImmutable();
+        $this->updatedAt = $this->createdAt;
+    }
+
+    public static function isHttpUrl(string $url): bool
+    {
+        if (filter_var($url, FILTER_VALIDATE_URL) === false) {
+            return false;
+        }
+
+        return in_array(strtolower((string) parse_url($url, PHP_URL_SCHEME)), ['http', 'https'], true);
+    }
+
+    public static function isSupportedSource(string $url): bool
+    {
+        return self::isHttpUrl($url) || str_starts_with($url, 's3://');
+    }
+
+    public function id(): Uuid
+    {
+        return $this->id;
+    }
+
+    public function xtreamId(): int
+    {
+        return $this->xtreamId;
+    }
+
+    public function setXtreamId(int $xtreamId): void
+    {
+        $this->xtreamId = $xtreamId;
+    }
+
+    public function tenant(): Tenant
+    {
+        return $this->tenant;
+    }
+
+    public function name(): string
+    {
+        return $this->name;
+    }
+
+    public function kind(): string
+    {
+        return $this->kind;
+    }
+
+    public function sourceUrl(): string
+    {
+        return $this->sourceUrl;
+    }
+
+    public function enabled(): bool
+    {
+        return $this->enabled;
+    }
+
+    public function createdAt(): \DateTimeImmutable
+    {
+        return $this->createdAt;
+    }
+
+    public function rename(string $name): void
+    {
+        $this->name = $name;
+        $this->touch();
+    }
+
+    public function changeSource(string $sourceUrl): void
+    {
+        if (!self::isSupportedSource($sourceUrl)) {
+            throw new \InvalidArgumentException('Source must be http(s) or s3');
+        }
+
+        $this->sourceUrl = $sourceUrl;
+        $this->touch();
+    }
+
+    public function setMetadata(?string $description, ?string $coverUrl, ?int $year, ?int $duration): void
+    {
+        $this->description = $description;
+        $this->coverUrl = $coverUrl;
+        $this->year = $year;
+        $this->duration = $duration;
+        $this->touch();
+    }
+
+    public function description(): ?string
+    {
+        return $this->description;
+    }
+
+    public function coverUrl(): ?string
+    {
+        return $this->coverUrl;
+    }
+
+    public function year(): ?int
+    {
+        return $this->year;
+    }
+
+    public function duration(): ?int
+    {
+        return $this->duration;
+    }
+
+    public function transcodeProfile(): ?string
+    {
+        return $this->transcodeProfile;
+    }
+
+    public function setTranscodeProfile(?string $profile): void
+    {
+        $this->transcodeProfile = $profile;
+        $this->touch();
+    }
+
+    public function category(): ?Category
+    {
+        return $this->category;
+    }
+
+    public function setCategory(?Category $category): void
+    {
+        if ($category !== null && $category->kind() !== $this->kind) {
+            throw new \InvalidArgumentException('Category kind must match the stream kind.');
+        }
+        $this->category = $category;
+        $this->touch();
+    }
+
+    public function position(): int
+    {
+        return $this->position;
+    }
+
+    public function setPosition(int $position): void
+    {
+        $this->position = max(0, $position);
+        $this->touch();
+    }
+
+    public function timeshiftEnabled(): bool
+    {
+        return $this->timeshiftEnabled;
+    }
+
+    public function timeshiftHours(): int
+    {
+        return $this->timeshiftHours;
+    }
+
+    public function setTimeshift(bool $enabled, int $hours = 2): void
+    {
+        if ($hours < 1 || $hours > 24) {
+            throw new \InvalidArgumentException('Timeshift hours must be between 1 and 24.');
+        }
+        $this->timeshiftEnabled = $enabled;
+        $this->timeshiftHours = $hours;
+        $this->touch();
+    }
+
+    public function ingestKey(): ?string
+    {
+        return $this->ingestKey;
+    }
+
+    public function ensureIngestKey(): string
+    {
+        if ($this->ingestKey === null) {
+            $this->ingestKey = bin2hex(random_bytes(16));
+            $this->touch();
+        }
+
+        return $this->ingestKey;
+    }
+
+    public function subtitleUrl(): ?string
+    {
+        return $this->subtitleUrl;
+    }
+
+    public function subtitleLanguage(): string
+    {
+        return $this->subtitleLanguage;
+    }
+
+    public function setSubtitle(?string $url, string $language = 'es'): void
+    {
+        if ($url !== null && $url !== '' && !self::isHttpUrl($url)) {
+            throw new \InvalidArgumentException('Subtitle URL must be http(s).');
+        }
+        if (!preg_match('/^[A-Za-z]{2,8}$/', $language)) {
+            throw new \InvalidArgumentException('Subtitle language must be an ISO code.');
+        }
+        $this->subtitleUrl = $url !== '' ? $url : null;
+        $this->subtitleLanguage = $language;
+        $this->touch();
+    }
+
+    public function disable(): void
+    {
+        $this->enabled = false;
+        $this->touch();
+    }
+
+    public function enable(): void
+    {
+        $this->enabled = true;
+        $this->touch();
+    }
+
+    private function touch(): void
+    {
+        $this->updatedAt = new \DateTimeImmutable();
+    }
+}

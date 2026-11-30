@@ -1,0 +1,38 @@
+groups:
+  - name: fork-panel-core
+    rules:
+      - alert: ForkPanelDown
+        expr: up{job="fork-panel-core"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Su Stream Panel is down"
+          description: "Prometheus cannot scrape the panel for more than 2 minutes."
+
+      - alert: ForkPanelNoHealthyServers
+        expr: fpc_servers_healthy == 0
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: "No healthy panel nodes"
+          description: "No server has sent a heartbeat in the last 90 seconds."
+
+      - alert: ForkPanelLineSessionSpike
+        expr: fpc_line_sessions_active > 500
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Line session spike"
+          description: "Active stream sessions are above 500 for 10 minutes."
+
+      - alert: ForkPanelOpenTickets
+        expr: fpc_tickets_open > 50
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "Open ticket backlog"
+          description: "More than 50 non-closed tickets for an hour."

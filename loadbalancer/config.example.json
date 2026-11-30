@@ -1,0 +1,11 @@
+{
+  "listen": ":8088",
+  "admin_token": "change-me",
+  "health_path": "/",
+  "backends": [
+    {
+      "name": "main-81",
+      "url": "http://127.0.0.1:80"
+    }
+  ]
+}

@@ -1,0 +1,371 @@
+openapi: 3.1.0
+info:
+  title: Su Stream Panel API
+  version: 0.25.0
+  description: |
+    Original control-plane contract. The Xtream player protocol is a separate
+    compatibility adapter documented under /compat.
+  license:
+    name: Proprietary
+servers:
+  - url: http://localhost:8080
+    description: Local development
+security:
+  - bearerAuth: []
+tags:
+  - name: Health
+  - name: Auth
+  - name: Lines
+  - name: Streams
+
+paths:
+  /healthz:
+    get:
+      tags: [Health]
+      security: []
+      operationId: health
+      responses:
+        "200":
+          description: Service is alive
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, service]
+                properties:
+                  status: { type: string, const: ok }
+                  service: { type: string, example: control-plane }
+
+  /api/v1/auth/login:
+    post:
+      tags: [Auth]
+      security: []
+      operationId: login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, minLength: 8 }
+      responses:
+        "200":
+          description: Access token
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [access_token, expires_in, token_type]
+                properties:
+                  access_token: { type: string }
+                  expires_in: { type: integer, example: 900 }
+                  token_type: { type: string, const: Bearer }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /api/v1/auth/me:
+    get:
+      tags: [Auth]
+      operationId: me
+      responses:
+        "200":
+          description: Current user
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /api/v1/lines:
+    get:
+      tags: [Lines]
+      operationId: listLines
+      parameters:
+        - { $ref: "#/components/parameters/Page" }
+        - { $ref: "#/components/parameters/PerPage" }
+        - name: search
+          in: query
+          schema: { type: string, maxLength: 64 }
+        - name: status
+          in: query
+          schema: { type: string, enum: [active, expired, disabled] }
+      responses:
+        "200":
+          description: Paginated lines
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Line" }
+                  meta: { $ref: "#/components/schemas/Pagination" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [Lines]
+      operationId: createLine
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LineCreate" }
+      responses:
+        "201":
+          description: Line created; the plain secret is returned once
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Line"
+                  - type: object
+                    properties:
+                      secret: { type: string, minLength: 12 }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+  /api/v1/lines/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [Lines]
+      operationId: getLine
+      responses:
+        "200":
+          description: Line
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Line" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [Lines]
+      operationId: updateLine
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LineUpdate" }
+      responses:
+        "200":
+          description: Updated line
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Line" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+    delete:
+      tags: [Lines]
+      operationId: deleteLine
+      responses:
+        "204": { description: Deleted }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/streams:
+    get:
+      tags: [Streams]
+      operationId: listStreams
+      parameters:
+        - { $ref: "#/components/parameters/Page" }
+        - { $ref: "#/components/parameters/PerPage" }
+        - name: kind
+          in: query
+          schema: { type: string, enum: [live, movie, series] }
+      responses:
+        "200":
+          description: Paginated streams
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Stream" }
+                  meta: { $ref: "#/components/schemas/Pagination" }
+    post:
+      tags: [Streams]
+      operationId: createStream
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StreamCreate" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Stream" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+  /api/v1/streams/{id}/grants:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Streams]
+      operationId: createStreamGrant
+      description: |
+        Issues a short-lived signed grant for the data plane. The line is
+        resolved from the authenticated subscriber or supplied by an admin.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                line_id: { type: string, format: uuid }
+      responses:
+        "201":
+          description: Grant issued
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url, expires_at]
+                properties:
+                  url: { type: string, format: uri }
+                  expires_at: { type: string, format: date-time }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    PerPage:
+      name: per_page
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+
+  responses:
+    Unauthorized:
+      description: Missing or invalid bearer token
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Forbidden:
+      description: Authenticated but not allowed
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    NotFound:
+      description: Resource not found
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Unprocessable:
+      description: Validation failed
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    TooManyRequests:
+      description: Rate limited
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+
+  schemas:
+    Problem:
+      type: object
+      required: [type, title, status]
+      properties:
+        type: { type: string, format: uri-reference }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items: { type: string }
+
+    Pagination:
+      type: object
+      required: [page, per_page, total]
+      properties:
+        page: { type: integer }
+        per_page: { type: integer }
+        total: { type: integer }
+
+    User:
+      type: object
+      required: [id, email, role]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        role: { type: string, enum: [owner, admin, reseller, support] }
+
+    Line:
+      type: object
+      required: [id, username, max_connections, status]
+      properties:
+        id: { type: string, format: uuid }
+        username: { type: string }
+        max_connections: { type: integer, minimum: 1 }
+        expires_at: { type: [string, "null"], format: date-time }
+        status: { type: string, enum: [active, expired, disabled] }
+        created_at: { type: string, format: date-time }
+
+    LineCreate:
+      type: object
+      required: [username, max_connections]
+      properties:
+        username:
+          type: string
+          pattern: "^[A-Za-z0-9_.-]{3,64}$"
+        max_connections: { type: integer, minimum: 1, maximum: 100 }
+        expires_at: { type: string, format: date-time }
+        user_id: { type: string, format: uuid }
+
+    LineUpdate:
+      type: object
+      properties:
+        max_connections: { type: integer, minimum: 1, maximum: 100 }
+        expires_at: { type: [string, "null"], format: date-time }
+        status: { type: string, enum: [active, disabled] }
+
+    Stream:
+      type: object
+      required: [id, name, kind, enabled]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        kind: { type: string, enum: [live, movie, series] }
+        source_url: { type: string, format: uri }
+        category_id: { type: [string, "null"], format: uuid }
+        epg_channel_id: { type: [string, "null"] }
+        enabled: { type: boolean }
+        created_at: { type: string, format: date-time }
+
+    StreamCreate:
+      type: object
+      required: [name, kind, source_url]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 255 }
+        kind: { type: string, enum: [live, movie, series] }
+        source_url:
+          type: string
+          format: uri
+          pattern: "^https?://"
+        category_id: { type: string, format: uuid }
+        epg_channel_id: { type: string, maxLength: 128 }
+        enabled: { type: boolean, default: true }

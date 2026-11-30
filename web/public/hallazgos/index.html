@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Hallazgos XUI.one 1.5.13 · Su Stream Panel</title>
+<style>
+  :root{--teal:#0d5f6b;--teal2:#0f7b8a;--ink:#2c3345;--muted:#7b8496;--bg:#f4f6fb;--line:#e3e8f0;--orange:#e67e22}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif}
+  a{color:var(--teal2)}
+  .hero{background:linear-gradient(100deg,#0d5f6b,#0f7b8a 55%,#126e7d);color:#fff;padding:56px 28px 46px}
+  .wrap{max-width:1080px;margin:0 auto}
+  .kicker{text-transform:uppercase;letter-spacing:.14em;font-size:12px;opacity:.8}
+  h1{font-size:clamp(30px,4vw,48px);line-height:1.1;margin:10px 0 12px}
+  .lead{max-width:760px;font-size:18px;opacity:.92}
+  .badges{display:flex;gap:10px;flex-wrap:wrap;margin-top:22px}
+  .badge{background:rgba(255,255,255,.13);border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:6px 12px;font-size:13px}
+  main{max-width:1080px;margin:-26px auto 0;padding:0 20px 60px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px}
+  .metric{background:#fff;border-radius:10px;padding:18px 18px 16px;box-shadow:0 8px 24px rgba(31,45,61,.08)}
+  .metric b{display:block;font-size:30px;line-height:1.1;color:var(--teal)}
+  .metric span{color:var(--muted);font-size:13px}
+  section{background:#fff;border-radius:12px;padding:26px 26px 22px;margin-top:18px;box-shadow:0 1px 3px rgba(31,45,61,.07)}
+  h2{font-size:22px;margin:0 0 14px;color:var(--teal)}
+  h3{font-size:16px;margin:20px 0 8px}
+  p{margin:8px 0}
+  ul{margin:8px 0 8px 20px;padding:0}
+  li{margin:4px 0}
+  code{background:#f1f5f9;border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:.88em}
+  pre{background:#0f172a;color:#dbeafe;border-radius:10px;padding:16px;overflow:auto;font-size:13px;line-height:1.5}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{text-transform:uppercase;font-size:11px;letter-spacing:.05em;color:var(--muted)}
+  .callout{border-left:4px solid var(--orange);background:#fff8f0;border-radius:0 10px 10px 0;padding:14px 16px;margin:14px 0}
+  .ok{color:#1e8e5a;font-weight:600}
+  .warn{color:#b45309;font-weight:600}
+  figure{margin:16px 0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff}
+  figure img{display:block;width:100%;height:auto}
+  figcaption{padding:9px 12px;color:var(--muted);font-size:13px;border-top:1px solid var(--line)}
+  .cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media(max-width:760px){.cols{grid-template-columns:1fr}}
+  footer{color:var(--muted);font-size:13px;text-align:center;padding:26px 20px 40px}
+  .pill{display:inline-block;background:#e8f6f8;color:var(--teal);border-radius:999px;padding:2px 9px;font-size:12px;font-weight:600}
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <div class="kicker">Su Stream Panel · revisión de referencia</div>
+    <h1>Hallazgos XUI.one 1.5.13</h1>
+    <p class="lead">Inventario, contrato Xtream, reglas del motor y revisión del código decodificado. Todo verificado contra un laboratorio real y reproducido con pruebas automáticas en el panel destino.</p>
+    <div class="badges">
+      <span class="badge">66 tablas / 1.072 columnas</span>
+      <span class="badge">294 PHP decodificados</span>
+      <span class="badge">47 tests / 302 aserciones</span>
+      <span class="badge">VOD 206 · video/mp4</span>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="grid">
+    <div class="metric"><b>14</b><span>endpoints Xtream capturados</span></div>
+    <div class="metric"><b>2</b><span>líneas ffmpeg reales: copia y transcode</span></div>
+    <div class="metric"><b>150 s</b><span>caída de origen medida</span></div>
+    <div class="metric"><b>3 IPs</b><span>prueba de max_connections</span></div>
+    <div class="metric"><b>206</b><span>VOD servido como video/mp4</span></div>
+    <div class="metric"><b>0</b><span>datos inventados: “no consta” cuando aplica</span></div>
+  </div>
+
+  <section>
+    <h2>Qué se revisó</h2>
+    <p>La carpeta <code>xuione_decoded-main/decoded</code> contiene la fuente PHP completa de XUI.one 1.5.13: panel admin, reseller, player, API y motor.</p>
+    <table>
+      <tr><th>Ruta</th><th>Contenido</th></tr>
+      <tr><td><code>includes/xui.php</code></td><td>Núcleo: settings, streams y construcción del comando ffmpeg (línea 5381).</td></tr>
+      <tr><td><code>includes/cli/</code></td><td><code>created.php</code>, <code>queue.php</code>, <code>watch_item.php</code>, <code>monitor.php</code>, <code>ondemand.php</code>.</td></tr>
+      <tr><td><code>crons/</code></td><td><code>servers.php</code>, <code>streams.php</code>, <code>stats.php</code>, <code>epg.php</code>, <code>license.php</code>.</td></tr>
+      <tr><td><code>www/</code></td><td><code>player_api.php</code>, <code>api.php</code>, <code>epg.php</code>, <code>progress.php</code>.</td></tr>
+      <tr><td><code>www/admin/</code></td><td>Pantallas del panel.</td></tr>
+    </table>
+    <p class="pill">Lectura: el código está ofuscado con nombres hash y goto; el SQL y los literales siguen siendo legibles.</p>
+  </section>
+
+  <section>
+    <h2>Motor: lo que hace de verdad</h2>
+    <p>El comando real de segmentación, confirmado en <code>includes/xui.php:5381</code>:</p>
+    <pre>-individual_header_trailer 0 -f segment -segment_format mpegts
+-segment_time &lt;seg_time&gt; -segment_list_size &lt;seg_list_size&gt;
+-segment_format_options "mpegts_flags=+initial_discontinuity:mpegts_copyts=1"
+-segment_list_type m3u8 -segment_list_flags +live+delete
+-segment_list &lt;id&gt;_.m3u8 &lt;id&gt;_%d.ts</pre>
+    <ul>
+      <li><code>-progress</code> apunta a <code>http://127.0.0.1:&lt;puerto&gt;/progress?stream_id=&lt;id&gt;</code>; <code>progress.php</code> escribe <code>content/streams/&lt;id&gt;_.progress</code> en JSON.</li>
+      <li><code>created.php</code> no lanza ffmpeg: valida fuentes/CPU y escribe <code>.create</code>, <code>.list</code> e <code>.info</code>.</li>
+      <li>VOD: <code>api.php?action=vod&amp;function=start</code> inserta en <code>queue</code>; <code>queue.php</code> procesa <code>type='movie'</code>.</li>
+    </ul>
+    <div class="callout">
+      <b>Caída de origen:</b> ≤30 s sirve buffer; entre 30–60 s muere el proceso y se sirve <code>offline.ts</code>; al recuperar, nuevo ffmpeg en ≤60 s.
+    </div>
+  </section>
+
+  <section>
+    <h2>Contrato Xtream</h2>
+    <table>
+      <tr><th>Endpoint</th><th>Resultado</th></tr>
+      <tr><td><code>player_api.php</code> login / categorías / streams</td><td>Capturado y probado</td></tr>
+      <tr><td><code>panel_api.php</code></td><td>Capturado; incluye <code>available_channels</code></td></tr>
+      <tr><td><code>get.php</code></td><td>M3U con <code>#EXT-X-SESSION-DATA</code> y token de 32 hex</td></tr>
+      <tr><td><code>xmltv.php</code></td><td>Cabecera XUI, 112 B con EPG vacío</td></tr>
+      <tr><td><code>get_vod_categories</code> / <code>get_vod_streams</code></td><td>VOD real tras limpiar caché de línea</td></tr>
+      <tr><td><code>/movie/&lt;token&gt;/&lt;id&gt;.mp4</code></td><td>206 <code>video/mp4</code> con <code>direct_source=0</code> tras arrancar por API</td></tr>
+    </table>
+    <div class="callout">
+      <b>Arranque VOD correcto:</b> <code>/&lt;código&gt;/api?action=vod&amp;function=start&amp;stream_ids[]=4</code>.
+      Creó <code>content/vod/4.mp4</code> (675 MB) y el endpoint pasó de <code>offline.ts</code> a <b>206 video/mp4</b>.
+    </div>
+  </section>
+
+  <section>
+    <h2>El panel, con tema XUI.one</h2>
+    <div class="cols">
+      <figure><img src="img/login.png" alt="Login XUI.one" /><figcaption>Login: fondo teal, tarjeta blanca, botón naranja.</figcaption></figure>
+      <figure><img src="img/dashboard.png" alt="Dashboard XUI.one" /><figcaption>Dashboard: cabecera teal, sidebar oscuro y tarjetas de color.</figcaption></figure>
+    </div>
+    <figure><img src="img/settings-xui.png" alt="Settings de XUI.one" /><figcaption>Settings reales de XUI.one: pestañas, umbrales y argumentos por defecto.</figcaption></figure>
+  </section>
+
+  <section>
+    <h2>Riesgos del código original</h2>
+    <ul>
+      <li><b>Secretos embebidos</b>: clave de BD literal en <code>init.php</code> y XOR en <code>constants.php</code>.</li>
+      <li><b>Shell</b>: <code>exec</code>/<code>shell_exec</code> y <code>posix_kill</code> en motor y crons; <code>tools</code> exige root.</li>
+      <li><b>Licencia remota</b>: <code>crons/license.php</code> llama a <code>updateLicense()</code>/<code>verifyLicense()</code>.</li>
+      <li><b>Sin pruebas</b>: la validación es operativa.</li>
+      <li><b>Legal</b>: código propietario decodificado; usar como referencia, no copiar literalmente.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Verificación</h2>
+    <p><span class="ok">OK</span> 47 tests / 302 aserciones en <code>fork-panel-core</code>. <span class="ok">OK</span> 10/10 pruebas de fuentes. <span class="ok">OK</span> player real con <code>readyState=4</code> y 10,46 s reproducidos.</p>
+    <p>Lo que quedaba pendiente ya está aplicado al panel con implementación propia:</p>
+    <ul>
+      <li><b>Acciones de UI</b>: página <code>Engine</code> con Iniciar/Detener, cola VOD y progreso ffmpeg.</li>
+      <li><b>Backoff &gt;150 s</b>: reintento a los 60 s tras recuperar y back-off 60→900 s con escalada marcada a los 150 s.</li>
+      <li><b>Totales de ancho de banda</b>: <code>GET /v1/stats</code> del data plane + métrica de fallbacks offline.</li>
+      <li><b>Progreso por stream</b>: <code>POST /progress</code> guarda <code>&lt;id&gt;_.progress</code> en JSON (solo loopback).</li>
+    </ul>
+    <p class="pill">Detalle: docs/xui-engine.md</p>
+  </section>
+</main>
+
+<footer>Su Stream Panel · hallazgos de la réplica de XUI.one · <a href="/">volver al panel</a></footer>
+</body>
+</html>

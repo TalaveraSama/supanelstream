@@ -1,0 +1,20 @@
+[Unit]
+Description=Su Stream Panel data plane
+After=network.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/opt/fork-panel-core/data-plane
+EnvironmentFile=/etc/fork-panel-core/data-plane.env
+ExecStart=/opt/fork-panel-core/data-plane/gateway
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=/var/cache/fork-panel-core
+
+[Install]
+WantedBy=multi-user.target

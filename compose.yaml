@@ -1,0 +1,120 @@
+name: fork-panel-core
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: panel
+      POSTGRES_USER: panel
+      POSTGRES_PASSWORD: panel
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U panel -d panel"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  nats:
+    image: nats:2.11-alpine
+    command: ["-js", "-m", "8222"]
+    ports:
+      - "4222:4222"
+      - "8222:8222"
+
+  minio:
+    image: minio/minio:latest
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-panel}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-change-me-minio}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio-data:/data
+
+  minio-init:
+    image: minio/mc:latest
+    depends_on:
+      - minio
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-panel}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-change-me-minio}
+    entrypoint: >
+      /bin/sh -c "
+      until mc alias set local http://minio:9000 $$MINIO_ROOT_USER $$MINIO_ROOT_PASSWORD; do sleep 1; done;
+      mc mb -p local/vod || true;
+      exit 0
+      "
+
+  control-plane:
+    build:
+      context: ./control-plane
+    environment:
+      APP_ENV: ${APP_ENV:-dev}
+      APP_SECRET: ${APP_SECRET:-change-me}
+      DATABASE_URL: postgresql://panel:panel@postgres:5432/panel?serverVersion=17&charset=utf8
+      REDIS_URL: redis://redis:6379
+      NATS_URL: nats://nats:4222
+      STREAM_GATEWAY_URL: http://data-plane:8081
+      STREAM_GATEWAY_PUBLIC_URL: ${STREAM_GATEWAY_PUBLIC_URL:-http://localhost:8081}
+      STREAM_GRANT_SECRET: ${GATEWAY_HMAC_SECRET}
+      S3_ENDPOINT: http://minio:9000
+      S3_REGION: us-east-1
+      S3_BUCKET: vod
+      S3_ACCESS_KEY: ${MINIO_ROOT_USER:-panel}
+      S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-change-me-minio}
+      S3_PATH_STYLE: "true"
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  data-plane:
+    build:
+      context: ./data-plane
+    environment:
+      GATEWAY_ADDR: ":8081"
+      GATEWAY_HMAC_SECRET: ${GATEWAY_HMAC_SECRET}
+      GATEWAY_CACHE_DIR: /var/cache/fork-panel
+      GATEWAY_CACHE_TTL_SECONDS: 900
+      GATEWAY_MAX_SEGMENT_BYTES: 33554432
+      GATEWAY_ALLOWED_HOSTS: example.com,minio
+    ports:
+      - "8081:8081"
+    volumes:
+      - gateway-cache:/var/cache/fork-panel
+
+  web:
+    build:
+      context: ./web
+    ports:
+      - "3000:80"
+    depends_on:
+      - control-plane
+      - data-plane
+
+volumes:
+  postgres-data:
+  redis-data:
+  minio-data:
+  gateway-cache:

@@ -1,0 +1,9 @@
+[Unit]
+Description=Su Stream Panel timeshift archive runner
+After=network.target postgresql.service
+
+[Service]
+Type=oneshot
+User=www-data
+WorkingDirectory=/opt/fork-panel-core/control-plane
+ExecStart=/usr/bin/php bin/console app:timeshift:run

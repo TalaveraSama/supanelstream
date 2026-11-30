@@ -1,0 +1,11 @@
+[Unit]
+Description=Process the Su Stream Panel VOD queue every 30 seconds
+
+[Timer]
+OnBootSec=20s
+OnUnitActiveSec=30s
+AccuracySec=1s
+Unit=fork-panel-vod.service
+
+[Install]
+WantedBy=timers.target

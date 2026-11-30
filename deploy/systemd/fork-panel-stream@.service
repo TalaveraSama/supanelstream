@@ -1,0 +1,13 @@
+[Unit]
+Description=Su Stream Panel stream supervisor (stream %i)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=www-data
+Group=www-data
+WorkingDirectory=/opt/fork-panel-core/control-plane
+EnvironmentFile=/etc/fork-panel/streams/%i.env
+ExecStart=/usr/bin/php bin/console app:stream:tick %i "${STREAM_SOURCE}" --output "${STREAM_OUTPUT}" --mode "${STREAM_MODE}"
+Nice=5

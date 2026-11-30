@@ -1,0 +1,127 @@
+services:
+    _defaults:
+        autowire: true
+        autoconfigure: true
+
+    App\:
+        resource: '../src/'
+        exclude:
+            - '../src/Kernel.php'
+
+    App\Controller\:
+        resource: '../src/Controller/'
+        tags: ['controller.service_arguments']
+
+    App\Security\JwtService:
+        arguments:
+            $secret: '%env(JWT_SECRET)%'
+            $ttl: '%env(int:JWT_TTL)%'
+
+    App\Streaming\StreamGrantService:
+        arguments:
+            $secret: '%env(STREAM_GRANT_SECRET)%'
+            $gatewayUrl: '%env(STREAM_GATEWAY_PUBLIC_URL)%'
+            $ttl: '%env(int:STREAM_GRANT_TTL)%'
+            $requests: '@request_stack'
+
+    App\Streaming\ProcessRunner: '@App\Streaming\ProcOpenRunner'
+    App\Streaming\SourceProbe: '@App\Streaming\HttpSourceProbe'
+
+    App\Streaming\StreamWorker:
+        arguments:
+            $supervisor: '@App\Streaming\StreamSupervisor'
+            $now: null
+
+    App\Streaming\StreamStateStore:
+        arguments:
+            $directory: '%kernel.project_dir%/var/streams'
+
+    App\Streaming\ProgressStore:
+        arguments:
+            $directory: '%kernel.project_dir%/var/content/streams'
+
+    App\Streaming\VodJobStore:
+        arguments:
+            $directory: '%kernel.project_dir%/var/content/vod'
+
+    App\Controller\Api\EngineController:
+        arguments:
+            $streamsDir: '%kernel.project_dir%/var/content/streams'
+            $vodDir: '%kernel.project_dir%/var/content/vod'
+            $progressUrl: '%env(default::ENGINE_PROGRESS_URL)%'
+
+    App\Controller\Api\ServerController:
+        arguments:
+            $lbRegistryToken: '%env(default::LB_REGISTRY_TOKEN)%'
+            $lbMainUrl: '%env(default::LB_MAIN_URL)%'
+
+    App\Controller\Api\TicketAttachmentController:
+        arguments:
+            $attachmentsDir: '%kernel.project_dir%/var/attachments'
+
+    App\Controller\Api\MetricsController:
+        arguments:
+            $metricsToken: '%env(default::METRICS_TOKEN)%'
+
+    App\Service\BackupService:
+        arguments:
+            $databaseUrl: '%env(DATABASE_URL)%'
+            $backupDir: '%kernel.project_dir%/var/backups'
+
+    App\Command\RecordingRunnerCommand:
+        arguments:
+            $recordingsDir: '%kernel.project_dir%/var/recordings'
+
+    App\Controller\Api\RecordingController:
+        arguments:
+            $recordingsDir: '%kernel.project_dir%/var/recordings'
+
+    App\Service\ThumbnailService:
+        arguments:
+            $thumbnailsDir: '%kernel.project_dir%/var/thumbnails'
+
+    App\Service\MaintenanceService:
+        arguments:
+            $flagFile: '%kernel.project_dir%/var/maintenance.flag'
+
+    App\Service\ReleaseService:
+        arguments:
+            $projectDir: '%kernel.project_dir%'
+            $secret: '%env(default::RELEASE_SECRET)%'
+
+    App\Service\TimeshiftTokenService:
+        arguments:
+            $secret: '%env(STREAM_GRANT_SECRET)%'
+
+    App\Service\StalkerTokenService:
+        arguments:
+            $secret: '%env(STREAM_GRANT_SECRET)%'
+
+    App\Controller\Api\TimeshiftController:
+        arguments:
+            $archiveDir: '%kernel.project_dir%/var/timeshift'
+
+    App\Controller\Compat\XtreamController:
+        arguments:
+            $timeshiftDir: '%kernel.project_dir%/var/timeshift'
+
+    App\Controller\Api\PaymentWebhookController:
+        arguments:
+            $secret: '%env(default::PAYMENT_WEBHOOK_SECRET)%'
+
+    App\Command\TimeshiftRunnerCommand:
+        arguments:
+            $archiveDir: '%kernel.project_dir%/var/timeshift'
+
+    App\Settings\SettingsService:
+        arguments:
+            $appSecret: '%env(APP_SECRET)%'
+
+    App\Storage\S3Storage:
+        arguments:
+            $endpoint: '%env(S3_ENDPOINT)%'
+            $region: '%env(S3_REGION)%'
+            $bucket: '%env(S3_BUCKET)%'
+            $accessKey: '%env(S3_ACCESS_KEY)%'
+            $secretKey: '%env(S3_SECRET_KEY)%'
+            $pathStyle: '%env(bool:S3_PATH_STYLE)%'
