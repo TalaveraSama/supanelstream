@@ -37,7 +37,7 @@ NGINX_FILES = [
     "/etc/nginx/snippets/fork-panel-core-locations.conf",
     "/etc/nginx/snippets/fork-panel-core-media.conf",
 ]
-KEEP_DIRS = ["/etc/fork-panel-core", "/var/cache/fork-panel-core"]
+EXTRA_DIRS = ["/etc/fork-panel-core", "/var/cache/fork-panel-core"]
 
 
 def fail(message: str, code: int = 1) -> None:
@@ -79,7 +79,7 @@ def plan(app_dir: str, drop_db: bool) -> list[str]:
         "nginx                   disable site, remove fork-panel-core conf.d/snippets, reload",
         "php-fpm                 remove pool.d/fork-panel-core.conf, reload",
         "database                pg_dump to /root/supanelstream-uninstall-<ts>/ (backup first)",
-        f"remove directories      {app_dir}, " + ", ".join(KEEP_DIRS),
+        f"remove directories      {app_dir}, " + ", ".join(EXTRA_DIRS),
     ]
     if drop_db:
         steps.append("database                DROP the panel database and role (--drop-db)")
@@ -89,8 +89,7 @@ def plan(app_dir: str, drop_db: bool) -> list[str]:
     return steps
 
 
-def dump_database(app_dir: str, target_dir: str) -> str | None:
-    creds = database_url(app_dir)
+def dump_database(creds: tuple[str, str, str, str, str] | None, target_dir: str) -> str | None:
     if creds is None:
         print("  [warn] no DATABASE_URL in .env.local — skipping pg_dump")
         return None
@@ -110,8 +109,7 @@ def dump_database(app_dir: str, target_dir: str) -> str | None:
     return path
 
 
-def drop_database(app_dir: str) -> None:
-    creds = database_url(app_dir)
+def drop_database(creds: tuple[str, str, str, str, str] | None) -> None:
     if creds is None:
         print("  [warn] no DATABASE_URL — cannot drop the database")
         return
@@ -119,10 +117,16 @@ def drop_database(app_dir: str) -> None:
     if not re.fullmatch(r"[A-Za-z0-9_]+", db) or not re.fullmatch(r"[A-Za-z0-9_]+", user):
         print("  [warn] unexpected database/role name — refusing to drop")
         return
-    psql = shutil.which("psql") or "psql"
+    psql = shutil.which("psql")
+    if psql is None:
+        print("  [warn] psql not found — cannot drop the database")
+        return
     env = {**os.environ, "PGPASSWORD": password}
-    sh([psql, "-h", host, "-p", port, "-U", user, "-d", "postgres", "-c",
-        f'DROP DATABASE IF EXISTS "{db}";'], env=env)
+    proc = sh([psql, "-h", host, "-p", port, "-U", user, "-d", "postgres", "-c",
+               f'DROP DATABASE IF EXISTS "{db}";'], env=env)
+    if proc.returncode != 0:
+        print(f"  [warn] could not drop database {db}: {(proc.stderr or '').strip()[:200]}")
+        return
     # Role lives with the panel's own credentials; fall back to peer postgres.
     proc = sh(["sudo", "-u", "postgres", "psql", "-c", f'DROP ROLE IF EXISTS "{user}";'])
     if proc.returncode != 0:
@@ -142,12 +146,34 @@ def remove_file(path: str) -> None:
         print(f"  removed {path}")
 
 
+PROTECTED_PATHS = {"/", "/opt", "/etc", "/var", "/usr", "/home", "/root", "/srv", "/tmp", "/boot"}
+
+
+def validate_app_dir(app_dir: str) -> str:
+    """Refuse to rmtree anything that is not obviously this panel (root safety)."""
+    real = os.path.realpath(app_dir)
+    if real in PROTECTED_PATHS or len([p for p in real.split(os.sep) if p]) < 2:
+        fail(f"refusing to uninstall from unsafe APP_DIR={app_dir!r}")
+    looks_installed = (
+        os.path.isfile(os.path.join(real, "control-plane", "bin", "console"))
+        or os.path.isdir(os.path.join(real, "control-plane"))
+        or os.path.isdir("/etc/fork-panel-core")
+    )
+    if not looks_installed:
+        fail(f"APP_DIR={real!r} does not look like a Su Stream Panel install (no control-plane/)")
+    return real
+
+
 def execute(app_dir: str, drop_db: bool) -> None:
+    app_dir = validate_app_dir(app_dir)
     stamp = _dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     dump_dir = f"/root/supanelstream-uninstall-{stamp}"
 
+    # Read DATABASE_URL before removing the app tree: .env.local lives inside it.
+    creds = database_url(app_dir)
+
     print("==> backing up the database")
-    dump_database(app_dir, dump_dir)
+    dump_database(creds, dump_dir)
 
     print("==> stopping services")
     for pattern in ("fork-panel-stream@*.timer", "fork-panel-stream@*.service"):
@@ -179,12 +205,12 @@ def execute(app_dir: str, drop_db: bool) -> None:
         sh(["systemctl", "reload", f"php{version}-fpm"])
 
     print("==> files")
-    for path in KEEP_DIRS + [app_dir]:
+    for path in EXTRA_DIRS + [app_dir]:
         remove_tree(path)
 
     if drop_db:
         print("==> dropping the database")
-        drop_database(app_dir)
+        drop_database(creds)
 
     print(f"\nDone. Database backup (if any): {dump_dir}")
     print("Kept on purpose: packages (nginx, postgresql, redis-server, php8.3-*)"
@@ -198,6 +224,8 @@ def main() -> int:
     args = parser.parse_args()
 
     app_dir = os.environ.get("APP_DIR", DEFAULT_APP_DIR)
+    if os.path.isdir(app_dir) or os.path.isdir("/etc/fork-panel-core"):
+        app_dir = validate_app_dir(app_dir)
 
     print("Su Stream Panel — uninstall")
     print(f"  app: {app_dir}")
@@ -217,7 +245,11 @@ def main() -> int:
 
     confirm = os.environ.get("UNINSTALL_CONFIRM", "")
     if not args.dry_run and confirm != "yes":
-        answer = input("\nType 'yes' to proceed: ").strip().lower()
+        try:
+            answer = input("\nType 'yes' to proceed: ").strip().lower()
+        except EOFError:
+            print("Aborted: no interactive terminal (set UNINSTALL_CONFIRM=yes to skip the prompt).")
+            return 1
         if answer != "yes":
             print("Aborted.")
             return 1

@@ -66,6 +66,17 @@ def read_os_release() -> dict:
     return info
 
 
+def local_ip() -> str:
+    """Best-effort LAN address (a UDP connect sends no packets)."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.settimeout(0.2)
+            sock.connect(("8.8.8.8", 80))
+            return sock.getsockname()[0]
+    except OSError:
+        return "127.0.0.1"
+
+
 def port_busy(port: int) -> bool:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
         sock.settimeout(0.3)
@@ -175,6 +186,8 @@ def main() -> int:
         failed = failed or not ok
     if failed:
         fail("preflight failed — fix the FAIL lines above and run again.")
+    if os.geteuid() != 0 and not args.dry_run:
+        fail("root required: run 'sudo python3 install' (or use --dry-run to preview).")
 
     if args.dry_run:
         print("\nDry run — nothing was changed. The real install will:")
@@ -206,11 +219,9 @@ def main() -> int:
 
     host = os.environ.get("PANEL_HOST", "").strip()
     if not host:
-        try:
-            host = socket.gethostbyname(socket.gethostname())
-        except OSError:
-            host = "127.0.0.1"
-    scheme = "http" if os.environ.get("PANEL_HTTPS", "auto") == "off" else "http"
+        host = local_ip()
+    # install.sh provisions a self-signed certificate unless PANEL_HTTPS=off.
+    scheme = "http" if os.environ.get("PANEL_HTTPS", "auto") == "off" else "https"
     print("\n== Installation complete ==")
     print(f"  Panel:      {scheme}://{host}/")
     print(f"  App dir:    {app_dir}")

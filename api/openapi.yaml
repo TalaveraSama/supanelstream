@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Su Stream Panel API
-  version: 0.3.1
+  version: 0.3.4
   description: |
     Original control-plane contract. The Xtream player protocol is a separate
     compatibility adapter documented under /compat.
