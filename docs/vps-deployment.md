@@ -29,6 +29,11 @@ in front of it and use the edge config in `deploy/nginx/` before production.
 
 ## Install steps
 
+> Automated: `sudo ./deploy/install.sh` from an extracted release bundle
+> performs all of these steps (packages, database, secrets, migrations, FPM
+> pool, nginx site, data-plane service and the first owner). The steps below
+> document what the script does.
+
 1. `apt install postgresql php8.3-pgsql` and create `fpcore`.
 2. Upload `control-plane/` and `web/dist`.
 3. Write `control-plane/.env.local` with `APP_ENV=prod`, `DATABASE_URL`,

@@ -86,6 +86,42 @@ The new panel is running on the VPS at `http://81.181.198.198` and
 domain). Native deployment details are in
 [docs/vps-deployment.md](docs/vps-deployment.md).
 
+## Installation (production)
+
+Two supported paths:
+
+**1. Native VPS (Debian/Ubuntu) — recommended for a single server.**
+
+Download the full bundle from the
+[releases page](https://github.com/TalaveraSama/supanelstream/releases)
+(`fork-panel-core-<version>-linux-amd64.tar.gz`), extract it and run:
+
+```bash
+tar -xzf fork-panel-core-<version>-linux-amd64.tar.gz
+cd fork-panel-core-<version>
+sudo ./deploy/install.sh
+```
+
+The script installs PostgreSQL, Redis, PHP-FPM and nginx (HTTP + self-signed
+HTTPS), writes `/opt/fork-panel-core/control-plane/.env.local` with generated
+secrets, runs migrations and creates the first owner account. It prompts for
+the panel host and admin credentials (or pass `PANEL_HOST`, `ADMIN_EMAIL`,
+`ADMIN_PASSWORD`, `ADMIN_TENANT`, `ADMIN_SLUG` as environment variables; use
+`SKIP_ADMIN=1` to create the owner later with `app:create-admin`).
+
+Upgrades: extract the new bundle over the same host and run
+`sudo ./deploy/upgrade.sh` (a timestamped backup is taken first). Details in
+[docs/upgrade.md](docs/upgrade.md).
+
+**2. Docker Compose (development / evaluation).**
+
+```bash
+cp .env.example .env        # then edit the secrets
+docker compose up -d --build
+docker compose exec control-plane php bin/console doctrine:migrations:migrate
+docker compose exec control-plane php bin/console app:create-admin <email> <password> "<tenant>" <slug>
+```
+
 ## Not implemented yet
 
 - TLS, production backup drills and capacity certification for the live host.
