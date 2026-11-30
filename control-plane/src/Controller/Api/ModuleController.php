@@ -38,6 +38,35 @@ final class ModuleController
         return new JsonResponse(['data' => array_map($this->present(...), $modules)]);
     }
 
+    #[Route('/api/v1/modules/catalog', name: 'api_modules_catalog', methods: ['GET'])]
+    public function catalog(): JsonResponse
+    {
+        $tenant = $this->tenant();
+        if ($tenant === null || !$this->canManage()) {
+            return $this->problem(Response::HTTP_FORBIDDEN, 'Owner or admin role required.');
+        }
+
+        $installed = [];
+        foreach ($this->em->getRepository(Module::class)->findBy(['tenant' => $tenant]) as $module) {
+            $installed[$module->key()] = $module;
+        }
+
+        $data = [];
+        foreach (\App\Service\ModuleCatalog::all() as $key => $meta) {
+            $module = $installed[$key] ?? null;
+            $data[] = [
+                'key' => $key,
+                'name' => $meta['name'],
+                'version' => $meta['version'],
+                'description' => $meta['description'],
+                'installed' => $module !== null,
+                'enabled' => $module !== null && $module->enabled(),
+            ];
+        }
+
+        return new JsonResponse(['data' => $data]);
+    }
+
     #[Route('/api/v1/modules', name: 'api_modules_create', methods: ['POST'])]
     public function create(Request $request): JsonResponse
     {

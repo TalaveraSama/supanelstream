@@ -76,6 +76,14 @@ services:
         arguments:
             $allowPrivate: '%env(STREAM_SOURCE_ALLOW_PRIVATE)%'
 
+    App\Service\DrmService:
+        arguments:
+            $projectDir: '%kernel.project_dir%'
+
+    App\Controller\Api\DrmModuleController:
+        arguments:
+            $grantSecret: '%env(STREAM_GRANT_SECRET)%'
+
     App\Service\BackupService:
         arguments:
             $databaseUrl: '%env(DATABASE_URL)%'
