@@ -72,8 +72,14 @@ final class FfmpegSegmentCommand
             $headerLines[] = trim((string) $options['headers']);
         }
         if ($headerLines !== []) {
+            // Normalize every line to LF first, then convert to CRLF once —
+            // a sequential str_replace would double the CR of existing CRLFs.
+            $lines = array_map(
+                static fn (string $line): string => str_replace(["\r\n", "\r"], "\n", $line),
+                $headerLines
+            );
             $args[] = '-headers';
-            $args[] = str_replace(["\r\n", "\n"], "\r\n", implode("\r\n", $headerLines));
+            $args[] = str_replace("\n", "\r\n", implode("\n", $lines));
         }
         if (!empty($options['httpProxy'])) {
             $args[] = '-http_proxy';
