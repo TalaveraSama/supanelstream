@@ -92,26 +92,41 @@ Two supported paths:
 
 **1. Native VPS (Debian/Ubuntu) — recommended for a single server.**
 
-Download the full bundle from the
-[releases page](https://github.com/TalaveraSama/supanelstream/releases)
-(`fork-panel-core-<version>-linux-amd64.tar.gz`), extract it and run:
+Download `SuStreamPanel-<version>.zip` from the
+[releases page](https://github.com/TalaveraSama/supanelstream/releases), then:
 
 ```bash
-tar -xzf fork-panel-core-<version>-linux-amd64.tar.gz
-cd fork-panel-core-<version>
-sudo ./deploy/install.sh
+unzip SuStreamPanel-<version>.zip
+sudo python3 install
 ```
 
-The script installs PostgreSQL, Redis, PHP-FPM and nginx (HTTP + self-signed
-HTTPS), writes `/opt/fork-panel-core/control-plane/.env.local` with generated
-secrets, runs migrations and creates the first owner account. It prompts for
-the panel host and admin credentials (or pass `PANEL_HOST`, `ADMIN_EMAIL`,
-`ADMIN_PASSWORD`, `ADMIN_TENANT`, `ADMIN_SLUG` as environment variables; use
-`SKIP_ADMIN=1` to create the owner later with `app:create-admin`).
+The Python entry point (fork_xc_vm style) runs a preflight — root, Debian/Ubuntu,
+bundle completeness, ports in use — executes `deploy/install.sh` (PostgreSQL,
+Redis, PHP-FPM and nginx with HTTP + self-signed HTTPS, generated secrets in
+`/opt/fork-panel-core/control-plane/.env.local`, migrations, first owner) and
+then **verifies** the services and the database, printing
+`INSTALLATION INCOMPLETE` instead of a false success if anything is missing.
+
+- `python3 install --dry-run` — preflight and plan, changes nothing.
+- Knobs are environment variables: `PANEL_HOST`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`,
+  `ADMIN_TENANT`, `ADMIN_SLUG`, `SKIP_ADMIN=1`, `APP_DIR`, `PANEL_HTTPS=off`.
+- The classic path still works: `tar -xzf fork-panel-core-<version>-linux-amd64.tar.gz
+  && cd fork-panel-core-<version> && sudo ./deploy/install.sh`.
 
 Upgrades: extract the new bundle over the same host and run
 `sudo ./deploy/upgrade.sh` (a timestamped backup is taken first). Details in
 [docs/upgrade.md](docs/upgrade.md).
+
+Uninstall:
+
+```bash
+sudo python3 uninstall --dry-run   # print the plan, change nothing
+sudo python3 uninstall             # dumps the DB to /root/supanelstream-uninstall-<ts>/, then removes the panel
+sudo python3 uninstall --drop-db   # also drops the panel database and role
+```
+
+Packages (nginx, PostgreSQL, Redis, PHP) are kept on purpose and the script
+says so at the end.
 
 **2. Docker Compose (development / evaluation).**
 

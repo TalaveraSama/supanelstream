@@ -73,6 +73,7 @@ jobs:
               "dist/out/fork-panel-core-$VERSION-linux-amd64.tar.gz" \
               "dist/out/fork-panel-core-$VERSION-source.tar.gz" \
               "dist/out/fork-panel-core-$VERSION-web-dist.tar.gz" \
+              "dist/out/SuStreamPanel-$VERSION.zip" \
               "dist/out/data-plane-gateway-linux-amd64" \
               "dist/out/SHA256SUMS" \
               --clobber; then
