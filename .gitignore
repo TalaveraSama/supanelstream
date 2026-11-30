@@ -30,3 +30,7 @@ dist/
 *.log
 .DS_Store
 Thumbs.db
+
+# Python installers
+__pycache__/
+*.pyc

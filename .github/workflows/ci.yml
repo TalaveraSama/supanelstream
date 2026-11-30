@@ -59,6 +59,9 @@ jobs:
           php-version: "8.3"
           extensions: pdo_pgsql, pdo_sqlite, pdo_mysql, intl
           coverage: none
+      - name: lint:installers
+        working-directory: ${{ github.workspace }}
+        run: python3 -m py_compile install uninstall
       - run: composer validate --strict
       - run: composer install --no-interaction --prefer-dist
       - run: php bin/console lint:yaml config

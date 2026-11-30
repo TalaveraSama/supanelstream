@@ -1,0 +1,229 @@
+#!/usr/bin/env python3
+"""Su Stream Panel — uninstaller (fork_xc_vm style).
+
+    sudo python3 uninstall --dry-run   # print the plan, change nothing
+    sudo python3 uninstall             # dump the database, then remove the panel
+    sudo python3 uninstall --drop-db   # also drop the panel database and role
+
+Keeps the installed packages (nginx, PostgreSQL, Redis, PHP) and says so,
+exactly like the reference installer. Before touching anything the panel
+database is dumped under /root/supanelstream-uninstall-<timestamp>/.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as _dt
+import glob
+import os
+import re
+import shutil
+import subprocess
+import sys
+from urllib.parse import urlparse
+
+DEFAULT_APP_DIR = "/opt/fork-panel-core"
+SYSTEMD_DIR = "/etc/systemd/system"
+UNITS = [
+    "fork-panel-core-data.service",
+    "fork-panel-vod.service",
+    "fork-panel-vod.timer",
+]
+NGINX_FILES = [
+    "/etc/nginx/sites-enabled/fork-panel-core",
+    "/etc/nginx/sites-available/fork-panel-core",
+    "/etc/nginx/conf.d/fork-panel-core-limits.conf",
+    "/etc/nginx/conf.d/fork-panel-core-media.conf",
+    "/etc/nginx/snippets/fork-panel-core-locations.conf",
+]
+KEEP_DIRS = ["/etc/fork-panel-core", "/var/cache/fork-panel-core"]
+
+
+def fail(message: str, code: int = 1) -> None:
+    print(f"ERROR: {message}", file=sys.stderr)
+    sys.exit(code)
+
+
+def sh(args: list[str], check: bool = False, env: dict | None = None) -> subprocess.CompletedProcess:
+    return subprocess.run(args, check=check, env=env, capture_output=True, text=True)
+
+
+def database_url(app_dir: str) -> tuple[str, str, str, str, str] | None:
+    """Parse DATABASE_URL from the panel's .env.local -> (user, password, host, port, db)."""
+    env_local = os.path.join(app_dir, "control-plane", ".env.local")
+    try:
+        with open(env_local, encoding="utf-8") as handle:
+            for line in handle:
+                if line.startswith("DATABASE_URL="):
+                    raw = line.split("=", 1)[1].strip().strip('"')
+                    parsed = urlparse(raw)
+                    if parsed.scheme.startswith("postgres"):
+                        return (
+                            parsed.username or "",
+                            parsed.password or "",
+                            parsed.hostname or "127.0.0.1",
+                            str(parsed.port or 5432),
+                            (parsed.path or "/").lstrip("/"),
+                        )
+    except OSError:
+        return None
+    return None
+
+
+def plan(app_dir: str, drop_db: bool) -> list[str]:
+    steps = [
+        "stop + disable timers   fork-panel-vod.timer, fork-panel-stream@*.timer",
+        "stop + disable service  fork-panel-core-data.service",
+        f"remove systemd units    {SYSTEMD_DIR}/fork-panel-*",
+        "nginx                   disable site, remove fork-panel-core conf.d/snippets, reload",
+        "php-fpm                 remove pool.d/fork-panel-core.conf, reload",
+        "database                pg_dump to /root/supanelstream-uninstall-<ts>/ (backup first)",
+        f"remove directories      {app_dir}, " + ", ".join(KEEP_DIRS),
+    ]
+    if drop_db:
+        steps.append("database                DROP the panel database and role (--drop-db)")
+    else:
+        steps.append("database                KEPT (use --drop-db to remove it)")
+    steps.append("kept on purpose         packages: nginx, postgresql, redis-server, php8.3-*")
+    return steps
+
+
+def dump_database(app_dir: str, target_dir: str) -> str | None:
+    creds = database_url(app_dir)
+    if creds is None:
+        print("  [warn] no DATABASE_URL in .env.local — skipping pg_dump")
+        return None
+    user, password, host, port, db = creds
+    pg_dump = shutil.which("pg_dump")
+    if pg_dump is None:
+        print("  [warn] pg_dump not found — skipping database dump")
+        return None
+    os.makedirs(target_dir, exist_ok=True)
+    path = os.path.join(target_dir, f"{db}.sql")
+    env = {**os.environ, "PGPASSWORD": password}
+    proc = sh([pg_dump, "-h", host, "-p", port, "-U", user, "-d", db, "-f", path], env=env)
+    if proc.returncode != 0:
+        print(f"  [warn] pg_dump failed: {(proc.stderr or '').strip()[:200]}")
+        return None
+    print(f"  database dumped to {path}")
+    return path
+
+
+def drop_database(app_dir: str) -> None:
+    creds = database_url(app_dir)
+    if creds is None:
+        print("  [warn] no DATABASE_URL — cannot drop the database")
+        return
+    user, password, host, port, db = creds
+    if not re.fullmatch(r"[A-Za-z0-9_]+", db) or not re.fullmatch(r"[A-Za-z0-9_]+", user):
+        print("  [warn] unexpected database/role name — refusing to drop")
+        return
+    psql = shutil.which("psql") or "psql"
+    env = {**os.environ, "PGPASSWORD": password}
+    sh([psql, "-h", host, "-p", port, "-U", user, "-d", "postgres", "-c",
+        f'DROP DATABASE IF EXISTS "{db}";'], env=env)
+    # Role lives with the panel's own credentials; fall back to peer postgres.
+    proc = sh(["sudo", "-u", "postgres", "psql", "-c", f'DROP ROLE IF EXISTS "{user}";'])
+    if proc.returncode != 0:
+        print("  [warn] could not drop the role (kept)")
+    print(f"  dropped database {db}")
+
+
+def remove_tree(path: str) -> None:
+    if os.path.isdir(path):
+        shutil.rmtree(path)
+        print(f"  removed {path}")
+
+
+def remove_file(path: str) -> None:
+    if os.path.lexists(path):
+        os.remove(path)
+        print(f"  removed {path}")
+
+
+def execute(app_dir: str, drop_db: bool) -> None:
+    stamp = _dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+    dump_dir = f"/root/supanelstream-uninstall-{stamp}"
+
+    print("==> backing up the database")
+    dump_database(app_dir, dump_dir)
+
+    print("==> stopping services")
+    for pattern in ("fork-panel-stream@*.timer", "fork-panel-stream@*.service"):
+        for unit in sorted(glob.glob(os.path.join(SYSTEMD_DIR, os.path.basename(pattern)))):
+            sh(["systemctl", "disable", "--now", os.path.basename(unit)])
+            print(f"  disabled {os.path.basename(unit)}")
+    for unit in UNITS:
+        proc = sh(["systemctl", "disable", "--now", unit])
+        if proc.returncode == 0:
+            print(f"  disabled {unit}")
+    for unit_file in sorted(glob.glob(os.path.join(SYSTEMD_DIR, "fork-panel-*"))):
+        remove_file(unit_file)
+    sh(["systemctl", "daemon-reload"])
+
+    print("==> nginx")
+    for path in NGINX_FILES:
+        remove_file(path)
+    if shutil.which("nginx") and os.path.exists("/etc/nginx/nginx.conf"):
+        test = sh(["nginx", "-t"])
+        if test.returncode == 0:
+            sh(["systemctl", "reload", "nginx"])
+        else:
+            print("  [warn] nginx -t failed after removal; not reloading")
+
+    print("==> php-fpm")
+    for php_dir in sorted(glob.glob("/etc/php/*")):
+        version = os.path.basename(php_dir)
+        remove_file(os.path.join(php_dir, "fpm", "pool.d", "fork-panel-core.conf"))
+        sh(["systemctl", "reload", f"php{version}-fpm"])
+
+    print("==> files")
+    for path in KEEP_DIRS + [app_dir]:
+        remove_tree(path)
+
+    if drop_db:
+        print("==> dropping the database")
+        drop_database(app_dir)
+
+    print(f"\nDone. Database backup (if any): {dump_dir}")
+    print("Kept on purpose: packages (nginx, postgresql, redis-server, php8.3-*)"
+          + ("" if drop_db else "; the panel database — use --drop-db to remove it"))
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Su Stream Panel uninstaller (fork_xc_vm style).")
+    parser.add_argument("--dry-run", action="store_true", help="print the plan, change nothing")
+    parser.add_argument("--drop-db", action="store_true", help="also drop the panel database and role")
+    args = parser.parse_args()
+
+    app_dir = os.environ.get("APP_DIR", DEFAULT_APP_DIR)
+
+    print("Su Stream Panel — uninstall")
+    print(f"  app: {app_dir}")
+    print("\nPlan:")
+    for index, step in enumerate(plan(app_dir, args.drop_db), 1):
+        print(f"  {index:2d}. {step}")
+
+    if args.dry_run:
+        print("\nDry run — nothing was changed.")
+        return 0
+
+    if os.geteuid() != 0:
+        fail("run as root: sudo python3 uninstall")
+    if not os.path.isdir(app_dir) and not os.path.isdir("/etc/fork-panel-core"):
+        print("\nNothing to remove: the panel does not look installed.")
+        return 0
+
+    confirm = os.environ.get("UNINSTALL_CONFIRM", "")
+    if not args.dry_run and confirm != "yes":
+        answer = input("\nType 'yes' to proceed: ").strip().lower()
+        if answer != "yes":
+            print("Aborted.")
+            return 1
+
+    execute(app_dir, args.drop_db)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

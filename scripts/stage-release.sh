@@ -9,6 +9,7 @@
 #   fork-panel-core-<v>-linux-amd64.tar.gz    full bundle (vendor + gateway + web)
 #   fork-panel-core-<v>-source.tar.gz         source + web + scripts (no vendor/binary)
 #   fork-panel-core-<v>-web-dist.tar.gz       built web assets only
+#   SuStreamPanel-<v>.zip                     fork_xc_vm-style archive: tree + install/uninstall
 #   data-plane-gateway-linux-amd64            raw gateway binary
 #   SHA256SUMS
 #
@@ -55,6 +56,8 @@ copytree data-plane "$SRC/data-plane" --exclude='./bin' --exclude='./gateway'
 copytree deploy "$SRC/deploy"
 copytree scripts "$SRC/scripts"
 cp README.md LICENSE compose.yaml .env.example api/openapi.yaml "$SRC/"
+cp install uninstall "$SRC/"
+chmod 755 "$SRC/install" "$SRC/uninstall"
 cp docs/upgrade.md "$SRC/UPGRADE.md"
 echo "$VERSION" > "$SRC/VERSION"
 
@@ -75,12 +78,31 @@ tar -czf "dist/out/fork-panel-core-$VERSION-web-dist.tar.gz" \
   -C "$SRC" web-dist
 cp data-plane/gateway "dist/out/data-plane-gateway-linux-amd64"
 
+# fork_xc_vm-style single archive: the whole tree with `install` and
+# `uninstall` at the root, so the flow is unzip -> sudo python3 install.
+python3 - "$FULL" "dist/out/SuStreamPanel-$VERSION.zip" <<'PY'
+import os
+import sys
+import zipfile
+
+root, out = sys.argv[1], sys.argv[2]
+if os.path.exists(out):
+    os.remove(out)
+with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
+    for dirpath, _dirnames, filenames in os.walk(root):
+        for filename in filenames:
+            path = os.path.join(dirpath, filename)
+            archive.write(path, os.path.relpath(path, root))
+print(f"zipped: {out}")
+PY
+
 (
   cd dist/out
   sha256sum "fork-panel-core-$VERSION-linux-amd64.tar.gz" \
             "fork-panel-core-$VERSION-source.tar.gz" \
             "fork-panel-core-$VERSION-web-dist.tar.gz" \
+            "SuStreamPanel-$VERSION.zip" \
             data-plane-gateway-linux-amd64 > SHA256SUMS
 )
 
-echo "staged: dist/out/fork-panel-core-$VERSION-*"
+echo "staged: dist/out/fork-panel-core-$VERSION-* dist/out/SuStreamPanel-$VERSION.zip"
