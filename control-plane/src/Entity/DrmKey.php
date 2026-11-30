@@ -49,8 +49,8 @@ class DrmKey
         if (!preg_match('/^[0-9a-f]{32}$/', $kid)) {
             throw new \InvalidArgumentException('kid must be 32 lowercase hex characters (16 bytes).');
         }
-        if (!preg_match('/^[0-9a-f]{64}$/', $key)) {
-            throw new \InvalidArgumentException('key must be 64 lowercase hex characters (32 bytes).');
+        if (!preg_match('/^[0-9a-f]{32}$/', $key)) {
+            throw new \InvalidArgumentException('key must be 32 lowercase hex characters (16 bytes, AES-128).');
         }
         if (!in_array($algo, self::ALGOS, true)) {
             throw new \InvalidArgumentException('algo must be cenc or aes128.');
