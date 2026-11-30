@@ -116,7 +116,7 @@ install_php() {
   apt-get install -y -qq \
     php"$PHP_VERSION"-fpm php"$PHP_VERSION"-pgsql php"$PHP_VERSION"-xml \
     php"$PHP_VERSION"-curl php"$PHP_VERSION"-mbstring php"$PHP_VERSION"-intl \
-    php"$PHP_VERSION"-zip php"$PHP_VERSION"-opcache
+    php"$PHP_VERSION"-zip php"$PHP_VERSION"-opcache php"$PHP_VERSION"-redis
 }
 
 if ! apt-get install -y -qq nginx postgresql redis-server rsync curl ca-certificates unzip openssl \
@@ -214,8 +214,23 @@ mkdir -p "$APP_DIR/control-plane/var/cache" "$APP_DIR/control-plane/var/log" \
          "$APP_DIR/control-plane/var/backups" "$APP_DIR/control-plane/var/timeshift"
 
 # ---------------------------------------------------------------------------
-# 4. Secrets — control-plane/.env.local
+# 4. Secrets — control-plane/.env + .env.local
 # ---------------------------------------------------------------------------
+# Symfony Dotenv only loads .env.local when .env exists. The release bundle
+# ships .env.example (not .env), so create it or the app starts without
+# DATABASE_URL and every request fails.
+ENV_FILE="$APP_DIR/control-plane/.env"
+if [ ! -f "$ENV_FILE" ]; then
+  if [ -f "$BUNDLE_DIR/.env.example" ]; then
+    cp "$BUNDLE_DIR/.env.example" "$ENV_FILE"
+  else
+    printf 'APP_ENV=prod\n' > "$ENV_FILE"
+  fi
+  sed -i 's/^APP_ENV=.*/APP_ENV=prod/' "$ENV_FILE" 2>/dev/null || true
+  chmod 644 "$ENV_FILE"
+  log "Created $ENV_FILE"
+fi
+
 ENV_LOCAL="$APP_DIR/control-plane/.env.local"
 if [ -f "$ENV_LOCAL" ]; then
   log "Keeping existing $ENV_LOCAL"
@@ -255,9 +270,14 @@ S3_ACCESS_KEY=panel
 S3_SECRET_KEY=change-me-minio
 S3_PATH_STYLE=true
 EOF
-  chmod 600 "$ENV_LOCAL"
-  ok ".env.local written (mode 600)"
+  ok ".env.local written"
 fi
+
+# php-fpm runs as www-data: it must be able to read the secrets file.
+chown root:www-data "$ENV_LOCAL" "$ENV_FILE"
+chmod 640 "$ENV_LOCAL"
+chmod 644 "$ENV_FILE"
+ok "env files readable by www-data (root:www-data)"
 
 # ---------------------------------------------------------------------------
 # 5. Data-plane environment + systemd unit
@@ -353,8 +373,10 @@ ok "migrations applied"
 # ---------------------------------------------------------------------------
 if [ "$SKIP_ADMIN" != "1" ]; then
   log "Creating owner $ADMIN_EMAIL (tenant: $ADMIN_TENANT)"
-  (cd "$APP_DIR/control-plane" && php bin/console app:create-admin \
-    "$ADMIN_EMAIL" "$ADMIN_PASSWORD" "$ADMIN_TENANT" "$ADMIN_SLUG" --env=prod)
+  if ! (cd "$APP_DIR/control-plane" && php bin/console app:create-admin \
+    "$ADMIN_EMAIL" "$ADMIN_PASSWORD" "$ADMIN_TENANT" "$ADMIN_SLUG" --env=prod); then
+    warn "Owner not created (it may already exist). Continuing; use app:create-admin or user:password manually."
+  fi
 else
   warn "SKIP_ADMIN=1 — create the first owner with:"
   printf '    cd %s/control-plane && php bin/console app:create-admin <email> <password> "<tenant>" <slug> --env=prod\n' "$APP_DIR"
