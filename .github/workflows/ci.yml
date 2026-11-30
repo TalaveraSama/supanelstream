@@ -75,6 +75,7 @@ jobs:
           out=$(vendor/bin/phpunit 2>&1) && status=0 || status=$?
           printf '%s\n' "$out"
           if [ "$status" -ne 0 ]; then
-            printf '%s\n' "$out" | grep -E "^[0-9]+\)|FAILURES|Tests:|ERRORS" | head -10 | sed 's/^/::error::/'
+            printf '%s\n' "$out" | grep -A10 -E "^[0-9]+\) " | head -40 | sed 's/^/::error::/'
+            printf '%s\n' "$out" | grep -E "FAILURES|ERRORS|Tests:" | head -5 | sed 's/^/::error::/'
             exit "$status"
           fi
