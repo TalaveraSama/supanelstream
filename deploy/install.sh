@@ -133,7 +133,21 @@ ok "system packages"
 # ---------------------------------------------------------------------------
 # 2. PostgreSQL database + role
 # ---------------------------------------------------------------------------
+ENV_LOCAL="$APP_DIR/control-plane/.env.local"
 DB_PASSWORD="$(random_secret)"
+if [ -f "$ENV_LOCAL" ]; then
+  # Re-run over an existing install: keep the password already stored in
+  # .env.local so the role and the kept environment stay in sync.
+  EXISTING_DB_PASS="$(grep -E '^DATABASE_URL=' "$ENV_LOCAL" | head -n 1 | cut -d= -f2- \
+    | sed -E 's#^postgresql://[^:/]+:([^@]*)@.*#\1#')"
+  case "$EXISTING_DB_PASS" in
+    ''|*[!0-9a-f]*) EXISTING_DB_PASS="" ;;  # random_secret() is hex — anything else is a parse miss
+  esac
+  if [ -n "$EXISTING_DB_PASS" ]; then
+    DB_PASSWORD="$EXISTING_DB_PASS"
+    log "Reusing database password from existing .env.local"
+  fi
+fi
 log "Creating PostgreSQL database $DB_NAME (user $DB_USER)"
 sudo -u postgres psql -v ON_ERROR_STOP=1 <<SQL
 DO \$\$
@@ -296,7 +310,9 @@ install -d -m 755 /etc/nginx/snippets
 install -m 644 "$BUNDLE_DIR/deploy/vps/nginx-rate-limits.conf" /etc/nginx/conf.d/fork-panel-core-limits.conf
 install -m 644 "$BUNDLE_DIR/deploy/vps/nginx-locations.conf" /etc/nginx/snippets/fork-panel-core-locations.conf
 if [ -f "$BUNDLE_DIR/deploy/vps/nginx-media.conf" ]; then
-  install -m 644 "$BUNDLE_DIR/deploy/vps/nginx-media.conf" /etc/nginx/conf.d/fork-panel-core-media.conf
+  # A bare `location` block only parses inside `server` — conf.d is http context,
+  # where nginx rejects it ("location directive is not allowed here").
+  install -m 644 "$BUNDLE_DIR/deploy/vps/nginx-media.conf" /etc/nginx/snippets/fork-panel-core-media.conf
   mkdir -p /srv/fork-panel-media
 fi
 

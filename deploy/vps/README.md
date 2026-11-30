@@ -43,6 +43,7 @@ certificate is working.
 ```bash
 cp nginx-rate-limits.conf /etc/nginx/conf.d/fork-panel-core-limits.conf
 cp nginx-locations.conf /etc/nginx/snippets/fork-panel-core-locations.conf
+cp nginx-media.conf /etc/nginx/snippets/fork-panel-core-media.conf
 # HTTP + HTTPS sites, then:
 nginx -t && systemctl reload nginx
 ```
